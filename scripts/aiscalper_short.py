@@ -216,18 +216,25 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             scenes.append({
                 "kind": "logic",
                 "title": "WHY IT QUALIFIED",
-                "body": f"Spread {spread:.2f}%  |  Last close {relationship} VWAP  |  Volume {volume_ratio:.2f}x",
+                "body": f"Spread {spread:.2f}%  |  Last $" + f"{last_close:,.2f}" + "  |  VWAP $" + f"{vwap:,.2f}" + f"  |  Volume {volume_ratio:.2f}x",
                 "metric": f"{spread:.2f}%",
                 "footer": "SPREAD • VWAP • VOLUME • LIQUIDITY",
                 "speech": f"At confirmation, the spread was {num2words(spread)} percent. The last close was {relationship} session V W A P, and recent five-bar volume was {num2words(volume_ratio)} times the prior five-bar window.{liquidity}",
             })
+        stop_verified = bool(trade.get("protective_trailing_stop_verified"))
+        stop_label = "3% TRAILING STOP VERIFIED" if stop_verified else "NO VERIFIED STOP CLAIM"
+        protection_speech = (
+            "The broker-managed three percent trailing stop was verified for this trade."
+            if stop_verified else
+            "The record does not show a verified protective trailing stop for this trade, so this video makes no stop-protection claim."
+        )
         scenes.append({
             "kind": "execution",
             "title": "THE PAPER FILL",
-            "body": f"{direction_label.upper()}  •  {qty:g} shares  •  3% trailing stop",
+            "body": f"{direction_label.upper()}  •  {qty:g} shares  •  {stop_label}",
             "metric": "$" + f"{entry:,.2f}",
             "footer": "ENTRY PRICE • BROKER FILL",
-            "speech": f"The verified paper entry was {num2words(qty)} shares at {spell_money(entry)}. The recorded entry used the strategy's bounded limit order and broker-managed paper protection.",
+            "speech": f"The verified paper entry was {num2words(qty)} shares at {spell_money(entry)}. The order used the strategy's bounded limit-price rule. {protection_speech}",
         })
         if status == "CLOSED":
             exit_price = number(trade.get("exit_price_usd")) or 0
@@ -307,7 +314,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
     )
     if equity_change is not None:
         account_speech += f" Account equity changed by {spell_money(equity_change, signed=True)} since the prior close."
-    account_speech += " Cash and equity are different measures."
+    account_speech += f" This snapshot was taken at {local.strftime('%I:%M %p')} India time. Cash and equity are different measures."
     scenes.append({
         "kind": "account",
         "title": "PAPER ACCOUNT SNAPSHOT",
@@ -782,13 +789,19 @@ def schedule_buffer_post(manifest_path: Path, output_dir: Path) -> dict[str, Any
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build and schedule an original AISCALPER YouTube Short.")
-    parser.add_argument("--brief", type=Path, required=True)
+    parser.add_argument("--brief", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--model", type=Path, required=True)
-    parser.add_argument("--voices", type=Path, required=True)
+    parser.add_argument("--model", type=Path, default=Path("kokoro-v1.0.onnx"))
+    parser.add_argument("--voices", type=Path, default=Path("voices-v1.0.bin"))
     parser.add_argument("--publish", action="store_true")
+    parser.add_argument("--publish-only", action="store_true")
     args = parser.parse_args()
     try:
+        if args.publish_only:
+            schedule_buffer_post(args.output / "release_manifest.json", args.output)
+            return 0
+        if args.brief is None:
+            raise HoldError("--brief is required for a render run.")
         brief = load_brief(args.brief)
         validate_brief(brief)
         manifest = render_media(brief, args.output, args.model, args.voices)
