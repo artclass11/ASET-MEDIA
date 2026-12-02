@@ -1,0 +1,288 @@
+name: AISCALPER Daily English Journal Short
+
+on:
+  repository_dispatch:
+    types: [aiscalper_daily_journal]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aiscalper-daily-english-short
+  cancel-in-progress: false
+
+jobs:
+  voice-audition:
+    name: Generate three English voice auditions (no publishing)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install system media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core espeak-ng
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-aiscalper-short.txt
+
+      - name: Install pinned runtime
+        run: python -m pip install --upgrade pip && pip install -r requirements-aiscalper-short.txt
+
+      - name: Cache Kokoro model files
+        id: kokoro-cache
+        uses: actions/cache@v6
+        with:
+          path: .cache/kokoro
+          key: kokoro-onnx-v1.0-model-files-v1.1
+
+      - name: Download Kokoro model and voice pack
+        if: steps.kokoro-cache.outputs.cache-hit != 'true'
+        run: |
+          set -Eeuo pipefail
+          mkdir -p .cache/kokoro
+          curl --fail --location --retry 4 --retry-all-errors --output .cache/kokoro/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx
+          curl --fail --location --retry 4 --retry-all-errors --output .cache/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin
+
+      - name: Generate three English voice previews
+        run: |
+          python scripts/voice_audition.py --model .cache/kokoro/kokoro-v1.0.onnx --voices .cache/kokoro/voices-v1.0.bin --output voice-audition
+
+      - name: Upload audition files (no publishing)
+        uses: actions/upload-artifact@v7
+        with:
+          name: aiscalper-english-voice-audition
+          path: voice-audition/
+          retention-days: 14
+          if-no-files-found: error
+
+  daily-short:
+    name: Render and schedule today's verified paper journal
+    if: github.event_name == 'repository_dispatch' && github.event.action == 'aiscalper_daily_journal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+      AISCALPER_SHORT_VOICE: ${{ vars.AISCALPER_SHORT_VOICE }}
+      AISCALPER_SHORT_VOICE_APPROVED: ${{ secrets.AISCALPER_SHORT_VOICE_APPROVED }}
+      AISCALPER_SHORT_CREATIVE_APPROVED: ${{ secrets.AISCALPER_SHORT_CREATIVE_APPROVED }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install system media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core espeak-ng
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-aiscalper-short.txt
+
+      - name: Install pinned runtime
+        run: python -m pip install --upgrade pip && pip install -r requirements-aiscalper-short.txt
+
+      - name: Decrypt private dispatch payload into runner temp storage
+        shell: bash
+        env:
+          AISCALPER_DISPATCH_ENCRYPTION_KEY: ${{ secrets.AISCALPER_DISPATCH_ENCRYPTION_KEY }}
+        run: |
+          set -Eeuo pipefail
+          python - <<'PY'
+          import json, os
+          from cryptography.fernet import Fernet, InvalidToken
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as event_file:
+              event = json.load(event_file)
+          encrypted = (event.get('client_payload') or {}).get('brief_encrypted')
+          if not isinstance(encrypted, str) or not encrypted:
+              raise SystemExit('Missing encrypted paper journal payload; refusing to render.')
+          key = os.environ.get('AISCALPER_DISPATCH_ENCRYPTION_KEY', '')
+          if not key:
+              raise SystemExit('Private journal decryption secret is missing; refusing to render.')
+          try:
+              plaintext = Fernet(key.encode()).decrypt(encrypted.encode('ascii'))
+              brief = json.loads(plaintext.decode('utf-8'))
+          except (ValueError, InvalidToken, UnicodeDecodeError, json.JSONDecodeError) as error:
+              raise SystemExit('Private journal payload failed authentication/decryption; refusing to render.') from error
+          if not isinstance(brief, dict):
+              raise SystemExit('Decrypted paper journal is not a JSON object; refusing to render.')
+          target = os.path.join(os.environ['RUNNER_TEMP'], 'aiscalper-daily-video-input.json')
+          with open(target, 'w', encoding='utf-8') as output:
+              json.dump(brief, output, ensure_ascii=False)
+          print('Private journal payload authenticated and written to runner temp storage; values are not printed.')
+          PY
+
+      - name: Restore or download Kokoro model files
+        id: kokoro-cache
+        uses: actions/cache@v6
+        with:
+          path: .cache/kokoro
+          key: kokoro-onnx-v1.0-model-files-v1.1
+
+      - name: Download Kokoro model and voice pack
+        if: steps.kokoro-cache.outputs.cache-hit != 'true'
+        run: |
+          set -Eeuo pipefail
+          mkdir -p .cache/kokoro
+          curl --fail --location --retry 4 --retry-all-errors --output .cache/kokoro/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx
+          curl --fail --location --retry 4 --retry-all-errors --output .cache/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin
+
+      - name: Run journal story and QA tests
+        run: pytest -q tests/test_aiscalper_short.py
+
+      - name: Render original Short and run technical audio-video QA
+        env:
+          BRIEF_PATH: ${{ runner.temp }}/aiscalper-daily-video-input.json
+          OUTPUT_DIR: ${{ runner.temp }}/aiscalper-short-output
+        run: |
+          python scripts/aiscalper_short.py \
+            --brief "$BRIEF_PATH" \
+            --output "$OUTPUT_DIR" \
+            --model .cache/kokoro/kokoro-v1.0.onnx \
+            --voices .cache/kokoro/voices-v1.0.bin
+
+      - name: Upload rendered preview and QA manifest
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: aiscalper-paper-journal-short-preview
+          path: ${{ runner.temp }}/aiscalper-short-output/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Check voice approval and Buffer credential
+        id: publish-preflight
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [[ "${AISCALPER_SHORT_VOICE_APPROVED,,}" != "true" ]]; then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::Voice audition approval is not set. Preview was rendered but not released or scheduled.'
+            exit 0
+          fi
+          if [[ "${AISCALPER_SHORT_CREATIVE_APPROVED,,}" != "true" ]]; then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::First-render creative review is not approved. Preview was rendered but not released or scheduled.'
+            exit 0
+          fi
+          if [[ -z "$BUFFER_API_KEY" ]]; then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::BUFFER_API_KEY is missing. Preview was rendered but not scheduled.'
+            exit 0
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+
+      - name: Read immutable release tag and YouTube metadata
+        id: release-data
+        if: steps.publish-preflight.outputs.ready == 'true'
+        shell: bash
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/aiscalper-short-output
+        run: |
+          set -Eeuo pipefail
+          python - <<'PY'
+          import json, os
+          output_dir = os.environ['OUTPUT_DIR']
+          with open(os.path.join(output_dir, 'release_manifest.json'), encoding='utf-8') as handle:
+              manifest = json.load(handle)
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write('tag=' + manifest['release_tag'] + '\n')
+              output.write('title=' + manifest['youtube_title'] + '\n')
+          PY
+
+
+      - name: Check for an existing daily release and Buffer receipt
+        id: release-idempotency
+        if: steps.publish-preflight.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release-data.outputs.tag }}
+        run: |
+          set -Eeuo pipefail
+          python - <<'PY'
+          import json, os
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          tag = os.environ["RELEASE_TAG"]
+          url = f"https://api.github.com/repos/{repository}/releases/tags/{tag}"
+          request = Request(url, headers={
+              "Accept": "application/vnd.github+json",
+              "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+              "X-GitHub-Api-Version": "2022-11-28",
+          })
+          try:
+              with urlopen(request, timeout=30) as response:
+                  release = json.loads(response.read().decode("utf-8"))
+          except HTTPError as error:
+              if error.code == 404:
+                  with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                      output.write("new_release=true\n")
+                      output.write("already_scheduled=false\n")
+                  print("No release for this date exists; one may be created.")
+                  raise SystemExit(0)
+              raise SystemExit(f"Could not safely reconcile existing release (HTTP {error.code}).")
+
+          asset_names = {asset.get("name") for asset in release.get("assets", [])}
+          if "buffer_receipt.json" in asset_names:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("new_release=false\n")
+                  output.write("already_scheduled=true\n")
+              print("A Buffer receipt already exists for this date; skipping duplicate scheduling.")
+              raise SystemExit(0)
+
+          raise SystemExit(
+              "This dated release already exists without buffer_receipt.json. "
+              "The previous Buffer outcome may be uncertain; reconcile Buffer manually before retrying."
+          )
+          PY
+
+      - name: Publish immutable release assets for Buffer's direct download
+        if: steps.publish-preflight.outputs.ready == 'true' && steps.release-idempotency.outputs.new_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT_DIR: ${{ runner.temp }}/aiscalper-short-output
+          RELEASE_TAG: ${{ steps.release-data.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.release-data.outputs.title }}
+        run: |
+          set -Eeuo pipefail
+          gh release create "$RELEASE_TAG" \
+            "$OUTPUT_DIR/aiscalper-daily-paper-journal.mp4" \
+            "$OUTPUT_DIR/thumbnail.jpg" \
+            "$OUTPUT_DIR/captions_en.srt" \
+            "$OUTPUT_DIR/release_manifest.json" \
+            "$OUTPUT_DIR/youtube_description.txt" \
+            "$OUTPUT_DIR/youtube_title.txt" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$RELEASE_TITLE" \
+            --notes 'Original AISCALPER paper-trading journal Short. Verified paper account only; not investment advice.'
+
+      - name: Schedule the validated Short for 09:00 IST
+        if: steps.publish-preflight.outputs.ready == 'true' && steps.release-idempotency.outputs.new_release == 'true'
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/aiscalper-short-output
+        run: |
+          python scripts/aiscalper_short.py --output "$OUTPUT_DIR" --publish-only
+
+      - name: Attach verified Buffer scheduling receipt to release
+        if: steps.publish-preflight.outputs.ready == 'true' && steps.release-idempotency.outputs.new_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTPUT_DIR: ${{ runner.temp }}/aiscalper-short-output
+          RELEASE_TAG: ${{ steps.release-data.outputs.tag }}
+        run: |
+          set -Eeuo pipefail
+          test -s "$OUTPUT_DIR/buffer_receipt.json"
+          gh release upload "$RELEASE_TAG" "$OUTPUT_DIR/buffer_receipt.json" --repo "$GITHUB_REPOSITORY" --clobber
