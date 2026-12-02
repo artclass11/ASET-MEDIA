@@ -399,79 +399,200 @@ def background_image() -> Image.Image:
 def draw_frame(scene: dict[str, Any], elapsed: float, duration: float, bg: Image.Image) -> Image.Image:
     image = bg.copy()
     draw = ImageDraw.Draw(image, "RGBA")
-    regular = font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 36)
-    medium = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 31)
-    title_font = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 55)
-    metric_font = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 100)
-    small = font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 24)
+    regular = font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 33)
+    medium = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 29)
+    title_font = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 50)
+    metric_font = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 85)
+    small = font("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 23)
+    label_font = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 21)
+    kind = str(scene.get("kind", "journal"))
+    progress = min(1.0, elapsed / max(duration, 0.1))
+    eased = 1 - (1 - min(1.0, elapsed / 0.6)) ** 3
     accent = PALETTE["red"] if str(scene.get("metric", "")).startswith("-$") else PALETTE["mint"]
 
-    offset = int(elapsed * 42) % 120
+    # Abstract animated research canvas; not a fabricated price-history chart.
+    offset = int(elapsed * 38) % 120
     for x in range(-120 + offset, WIDTH + 120, 120):
-        draw.line((x, 0, x, HEIGHT), fill=(60, 85, 109, 35), width=1)
+        draw.line((x, 0, x, HEIGHT), fill=(60, 85, 109, 27), width=1)
     for y in range(-120 + offset, HEIGHT + 120, 120):
-        draw.line((0, y, WIDTH, y), fill=(60, 85, 109, 30), width=1)
-    scan_y = int((elapsed * 220) % HEIGHT)
-    draw.line((0, scan_y, WIDTH, scan_y), fill=(*PALETTE["mint"], 30), width=2)
+        draw.line((0, y, WIDTH, y), fill=(60, 85, 109, 24), width=1)
+    draw.line((0, int((elapsed * 205) % HEIGHT), WIDTH, int((elapsed * 205) % HEIGHT)), fill=(*PALETTE["mint"], 25), width=2)
+    draw.rounded_rectangle((62, 58, 1018, 151), radius=27, fill=(15, 27, 41, 238), outline=(62, 87, 111, 190), width=2)
+    draw.text((96, 88), "AISCALPER  /  DAILY PAPER JOURNAL", font=medium, fill=PALETTE["text"])
+    draw.rounded_rectangle((795, 82, 985, 130), radius=18, fill=(30, 56, 70, 255))
+    draw.text((821, 93), "PAPER ONLY", font=small, fill=PALETTE["mint"])
+    draw.rounded_rectangle((62, 250, 1018, 1640), radius=38, fill=(*PALETTE["panel"], 245), outline=(*PALETTE["line"], 255), width=3)
+    draw.rounded_rectangle((96, 292, 342, 346), radius=18, fill=(30, 49, 66, 255))
+    draw.text((119, 306), kind.replace("_", " ").upper(), font=small, fill=PALETTE["mint"])
+    draw.text((96, 392), str(scene.get("title", "MARKET JOURNAL")), font=title_font, fill=PALETTE["text"])
 
-    draw.rounded_rectangle((70, 65, 1010, 155), radius=28, fill=(15, 27, 41, 230), outline=(62, 87, 111, 190), width=2)
-    draw.text((105, 91), "AISCALPER  /  DAILY PAPER JOURNAL", font=medium, fill=PALETTE["text"])
-    draw.rounded_rectangle((785, 88, 970, 135), radius=18, fill=(30, 56, 70, 255))
-    draw.text((810, 98), "PAPER ONLY", font=small, fill=PALETTE["mint"])
+    def text_lines(value: str, x: int, y: int, width: int = 820, face: ImageFont.FreeTypeFont = regular, color: tuple = PALETTE["text"], gap: int = 48, limit: int = 4) -> None:
+        for index, line in enumerate(wrap_for_pixels(draw, value, face, width)[:limit]):
+            draw.text((x, y + index * gap), line, font=face, fill=color)
 
-    progress = min(1.0, elapsed / 0.55)
-    ease = 1 - (1 - progress) ** 3
-    x0 = int(85 + (1 - ease) * 970)
-    x1 = x0 + 910
-    draw.rounded_rectangle((x0, 265, x1, 1615), radius=40, fill=(*PALETTE["panel"], 245), outline=(*PALETTE["line"], 255), width=3)
-    draw.rounded_rectangle((x0 + 35, 310, x0 + 300, 365), radius=18, fill=(30, 49, 66, 255))
-    draw.text((x0 + 58, 323), str(scene.get("kind", "journal")).upper(), font=small, fill=PALETTE["mint"])
-    draw.text((x0 + 50, 415), str(scene.get("title", "MARKET JOURNAL")), font=title_font, fill=PALETTE["text"])
+    def label(value: str, x: int, y: int, color: tuple = PALETTE["muted"]) -> None:
+        draw.text((x, y), value.upper(), font=label_font, fill=color)
 
-    kind = scene.get("kind")
-    if kind == "account":
+    def meter(x: int, y: int, width: int, ratio: float, color: tuple, height: int = 22) -> None:
+        draw.rounded_rectangle((x, y, x + width, y + height), radius=height // 2, fill=(42, 59, 76, 255))
+        fill_width = int(width * max(0.0, min(1.0, ratio)) * eased)
+        if fill_width:
+            draw.rounded_rectangle((x, y, x + fill_width, y + height), radius=height // 2, fill=(*color, 255))
+
+    if kind == "catalyst":
+        score = max(0, min(10, int(scene.get("score") or 0)))
+        label("Evidence-weighted impact score", 102, 540)
+        draw.text((100, 600), str(score), font=metric_font, fill=PALETTE["mint"])
+        draw.text((220, 660), "/ 10", font=font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 40), fill=PALETTE["muted"])
+        meter(102, 790, 760, score / 10, PALETTE["mint"], 28)
+        text_lines(str(scene.get("body", "")), 102, 900, face=regular, gap=50, limit=4)
+        label("Independent reporting", 102, 1205)
+        for index, publisher in enumerate(list(scene.get("publishers") or [])[:4]):
+            px = 102 + (index % 2) * 405
+            py = 1260 + (index // 2) * 72
+            draw.rounded_rectangle((px, py, px + 365, py + 52), radius=17, fill=(30, 48, 65, 255), outline=(74, 101, 125, 180), width=1)
+            draw.text((px + 18, py + 13), str(publisher)[:26], font=small, fill=PALETTE["text"])
+        draw.text((102, 1450), "PRIMARY SOURCE LINKED  •  CATALYST WITHIN 24H", font=small, fill=PALETTE["mint"])
+
+    elif kind == "logic":
+        spread = number(scene.get("spread")) or 0
+        last_close = number(scene.get("last_close")) or 0
+        vwap = number(scene.get("vwap")) or 0
+        volume_ratio = number(scene.get("volume_ratio")) or 0
+        avg_dollar_volume = number(scene.get("average_dollar_volume")) or 0
         cards = [
-            (x0 + 45, 600, x0 + 440, 1015, "CASH REMAINING", str(scene.get("metric", "")), PALETTE["mint"]),
-            (x0 + 465, 600, x0 + 865, 1015, "PAPER EQUITY", str(scene.get("submetric", "")), PALETTE["blue"]),
+            (102, 555, "SPREAD", f"{spread:.2f}%", PALETTE["mint"]),
+            (530, 555, "5-BAR VOLUME", f"{volume_ratio:.2f}x", PALETTE["blue"]),
         ]
-        for left, top, right, bottom, label, value, color in cards:
-            draw.rounded_rectangle((left, top, right, bottom), radius=26, fill=(*PALETTE["panel2"], 255), outline=(*color, 210), width=3)
-            draw.text((left + 25, top + 36), label, font=small, fill=PALETTE["muted"])
-            value_font = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 47)
-            draw.text((left + 25, top + 160), value, font=value_font, fill=color)
-        body_y = 1100
+        for x, y, heading, value, color in cards:
+            draw.rounded_rectangle((x, y, x + 400, y + 250), radius=25, fill=(*PALETTE["panel2"], 255), outline=(*color, 190), width=2)
+            label(heading, x + 22, y + 32)
+            draw.text((x + 22, y + 105), value, font=font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 60), fill=color)
+        label("Actual close compared with session VWAP", 102, 890)
+        draw.line((145, 1030, 885, 1030), fill=(91, 112, 132, 255), width=8)
+        draw.ellipse((130, 1015, 160, 1045), fill=PALETTE["blue"])
+        draw.ellipse((870, 1015, 900, 1045), fill=PALETTE["mint"])
+        draw.text((110, 1080), "VWAP  USD " + f"{vwap:,.2f}", font=medium, fill=PALETTE["blue"])
+        draw.text((560, 1080), "CLOSE  USD " + f"{last_close:,.2f}", font=medium, fill=PALETTE["mint"])
+        label("Average daily dollar volume", 102, 1320)
+        draw.text((535, 1310), "USD " + f"{avg_dollar_volume / 1_000_000:,.1f}m", font=medium, fill=PALETTE["text"])
+        meter(102, 1370, 760, avg_dollar_volume / 100_000_000, PALETTE["orange"], 18)
+        text_lines(str(scene.get("body", "")), 102, 1450, face=small, gap=34, limit=2)
+
+    elif kind == "execution":
+        entry = number(scene.get("entry_price")) or 0
+        qty = number(scene.get("quantity")) or 0
+        verified = bool(scene.get("stop_verified"))
+        direction = str(scene.get("direction", "long")).upper()
+        label("Broker-confirmed entry fill", 102, 570)
+        draw.text((100, 635), "USD " + f"{entry:,.2f}", font=metric_font, fill=PALETTE["mint"])
+        label(f"{direction}  •  {qty:g} shares", 105, 785)
+        draw.line((165, 1050, 855, 1050), fill=(93, 118, 142, 255), width=9)
+        draw.ellipse((145, 1030, 185, 1070), fill=PALETTE["blue"])
+        draw.polygon([(840, 1030), (880, 1050), (840, 1070)], fill=PALETTE["mint"] if verified else PALETTE["orange"])
+        label("ENTRY FILL", 112, 1120, PALETTE["blue"])
+        label("PROTECTION", 735, 1120, PALETTE["mint"] if verified else PALETTE["orange"])
+        status = "3% TRAILING STOP VERIFIED" if verified else "STOP NOT VERIFIED IN RECORD"
+        text_lines(status, 102, 1280, face=medium, color=PALETTE["mint"] if verified else PALETTE["orange"], gap=44, limit=2)
+        text_lines(str(scene.get("body", "")), 102, 1400, face=small, color=PALETTE["muted"], gap=35, limit=2)
+
+    elif kind == "result":
+        pnl = number(scene.get("pnl")) or 0
+        entry = number(scene.get("entry_price")) or 0
+        is_closed = scene.get("trade_status") == "CLOSED"
+        exit_value = number(scene.get("exit_price")) if is_closed else number(scene.get("mark_price"))
+        draw.text((100, 575), signed_money(pnl), font=metric_font, fill=PALETTE["mint"] if pnl >= 0 else PALETTE["red"])
+        label("Realised gross P/L • before fees" if is_closed else "Open position • unrealised P/L", 104, 720)
+        draw.line((140, 990, 870, 990), fill=(88, 106, 126, 255), width=5)
+        draw.line((505, 950, 505, 1030), fill=PALETTE["muted"], width=4)
+        width = int(300 * eased)
+        if pnl >= 0:
+            draw.rounded_rectangle((505, 966, 505 + width, 1014), radius=16, fill=(*PALETTE["mint"], 255))
+        else:
+            draw.rounded_rectangle((505 - width, 966, 505, 1014), radius=16, fill=(*PALETTE["red"], 255))
+        draw.text((115, 1090), "ENTRY  USD " + f"{entry:,.2f}", font=medium, fill=PALETTE["blue"])
+        if exit_value is not None:
+            prefix = "EXIT  USD " if is_closed else "MARK  USD "
+            draw.text((560, 1090), prefix + f"{exit_value:,.2f}", font=medium, fill=PALETTE["text"])
+        text_lines(str(scene.get("body", "")), 102, 1280, face=regular, color=PALETTE["muted"], gap=48, limit=3)
+        label("Paper result • not a return forecast", 102, 1460, PALETTE["orange"])
+
+    elif kind == "journal":
+        realized = number(scene.get("realized")) or 0
+        unrealized = number(scene.get("unrealized")) or 0
+        combined = number(scene.get("combined")) or 0
+        entries = [
+            ("REALISED", realized, PALETTE["mint"]),
+            ("OPEN / UNREALISED", unrealized, PALETTE["blue"]),
+        ]
+        for index, (heading, value, color) in enumerate(entries):
+            y = 585 + index * 235
+            label(heading, 102, y)
+            draw.text((102, y + 42), signed_money(value), font=font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 57), fill=color if value >= 0 else PALETTE["red"])
+            meter(102, y + 130, 760, abs(value) / max(abs(realized), abs(unrealized), 1.0), color if value >= 0 else PALETTE["red"], 22)
+        draw.rounded_rectangle((102, 1110, 930, 1380), radius=25, fill=(29, 47, 65, 255), outline=(*PALETTE["mint"], 180), width=2)
+        label("Combined journal view • gross / pre-fees", 130, 1150)
+        draw.text((130, 1215), signed_money(combined), font=font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 76), fill=PALETTE["mint"] if combined >= 0 else PALETTE["red"])
+        text_lines(str(scene.get("body", "")), 102, 1450, face=small, color=PALETTE["muted"], gap=35, limit=2)
+
+    elif kind == "account":
+        cards = [
+            (102, 575, "CASH REMAINING", str(scene.get("metric", "")), PALETTE["mint"]),
+            (530, 575, "PAPER EQUITY", str(scene.get("submetric", "")), PALETTE["blue"]),
+        ]
+        for x, y, heading, value, color in cards:
+            draw.rounded_rectangle((x, y, x + 400, y + 395), radius=27, fill=(*PALETTE["panel2"], 255), outline=(*color, 210), width=3)
+            label(heading, x + 24, y + 45)
+            value_font = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 42)
+            box = draw.textbbox((0, 0), value, font=value_font)
+            while box[2] > 350 and value_font.size > 27:
+                value_font = font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", value_font.size - 2)
+                box = draw.textbbox((0, 0), value, font=value_font)
+            draw.text((x + 22, y + 185), value, font=value_font, fill=color)
+        text_lines(str(scene.get("body", "")), 102, 1100, face=regular, gap=48, limit=3)
+        label("Account balances ≠ bot journal P/L", 102, 1390, PALETTE["orange"])
+
+    elif kind == "no_trade":
+        screened = int(scene.get("screened") or 0)
+        passed = int(scene.get("passed") or 0)
+        stages = [
+            ("NEWS REVIEW", f"{screened} headlines", 1.0, PALETTE["blue"]),
+            ("EVIDENCE GATE", f"{passed} passed", passed / max(screened, 1), PALETTE["mint"]),
+            ("EXECUTION", "No forced entry", 0.0, PALETTE["orange"]),
+        ]
+        for index, (heading, value, ratio, color) in enumerate(stages):
+            y = 570 + index * 265
+            draw.rounded_rectangle((102, y, 930, y + 205), radius=25, fill=(*PALETTE["panel2"], 255), outline=(*color, 160), width=2)
+            label(heading, 130, y + 30, color)
+            draw.text((130, y + 83), value, font=font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 48), fill=PALETTE["text"])
+            meter(130, y + 155, 750, ratio, color, 18)
+
+    elif kind == "disclaimer":
+        draw.rounded_rectangle((150, 610, 870, 1090), radius=42, fill=(27, 48, 63, 255), outline=(*PALETTE["mint"], 210), width=4)
+        draw.text((218, 700), "SIMULATED", font=font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 76), fill=PALETTE["mint"])
+        draw.text((218, 805), "PAPER", font=font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 112), fill=PALETTE["text"])
+        draw.text((218, 940), "TRADING ONLY", font=font("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 55), fill=PALETTE["orange"])
+        text_lines(str(scene.get("body", "")), 102, 1190, face=regular, gap=50, limit=3)
+        label("Not personal financial advice", 102, 1450, PALETTE["orange"])
+
     else:
-        metric = str(scene.get("metric", ""))
-        if metric:
-            draw.text((x0 + 55, 585), metric, font=metric_font, fill=accent)
-        body_y = 830 if metric else 640
+        draw.text((100, 590), str(scene.get("metric", "")), font=metric_font, fill=accent)
+        text_lines(str(scene.get("body", "")), 102, 825, face=regular, gap=54, limit=5)
+        draw.text((102, 1450), str(scene.get("footer", ""))[:75], font=small, fill=PALETTE["muted"])
 
-    body_lines = wrap_for_pixels(draw, str(scene.get("body", "")), regular, 790)
-    for index, line in enumerate(body_lines[:7]):
-        draw.text((x0 + 55, body_y + index * 58), line, font=regular, fill=PALETTE["text"])
-
-    footer = str(scene.get("footer", ""))
-    if footer:
-        footer_lines = wrap_for_pixels(draw, footer, small, 790)
-        footer_y = min(1485, body_y + len(body_lines[:7]) * 58 + 65)
-        for index, line in enumerate(footer_lines[:3]):
-            draw.text((x0 + 55, footer_y + index * 38), line, font=small, fill=PALETTE["muted"])
-
-    base_y = 1740
-    bar_width = 42
-    gap = 22
+    # Decorative equaliser moves independently of price data.
+    base_y = 1730
     for index in range(13):
-        wave = (math.sin(elapsed * 2.2 + index * 0.55) + 1) / 2
-        height = 22 + int(wave * 100)
-        bx = 90 + index * (bar_width + gap)
-        draw.rounded_rectangle((bx, base_y - height, bx + bar_width, base_y), radius=10, fill=(*PALETTE["mint"], 100 + int(wave * 100)))
-    draw.text((90, 1800), "SOURCE-LED  •  VERIFIED FILLS  •  PAPER ACCOUNT", font=small, fill=PALETTE["muted"])
-
-    progress_width = int(900 * min(1.0, elapsed / max(duration, 0.1)))
+        wave = (math.sin(elapsed * 3.0 + index * 0.62) + math.sin(elapsed * 1.4 + index) + 2) / 4
+        height = 18 + int(wave * 100)
+        bx = 95 + index * 68
+        draw.rounded_rectangle((bx, base_y - height, bx + 38, base_y), radius=9, fill=(*PALETTE["mint"], 90 + int(wave * 100)))
+    draw.text((95, 1790), "ORIGINAL GRAPHICS  •  VERIFIED PAPER JOURNAL  •  SOURCE-LINKED", font=small, fill=PALETTE["muted"])
     draw.rounded_rectangle((90, 1860, 990, 1875), radius=7, fill=(45, 61, 77, 255))
-    draw.rounded_rectangle((90, 1860, 90 + progress_width, 1875), radius=7, fill=(*PALETTE["mint"], 255))
+    progress_width = int(900 * progress)
+    if progress_width:
+        draw.rounded_rectangle((90, 1860, 90 + progress_width, 1875), radius=7, fill=(*PALETTE["mint"], 255))
     return image
-
 
 def wrap_caption(text: str, width: int = 42) -> str:
     return "\n".join(textwrap.wrap(text, width=width, break_long_words=False, break_on_hyphens=False))
