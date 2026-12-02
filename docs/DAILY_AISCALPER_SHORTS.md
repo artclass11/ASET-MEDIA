@@ -26,18 +26,18 @@ The YouTube Short is intentionally public and, per the user's instruction, will 
 - AISCALPER realised trade P/L and open-position unrealised P/L, shown separately;
 - the account snapshot time.
 
-Do not display or publish account IDs, API keys, order IDs, internal trade IDs, encrypted state, or unrelated position details. The source report committed to this public repository is redacted: it excludes cash, equity, buying power and trade-level execution detail. The complete video payload is generated in the AISCALPER runner's temporary directory and sent to this repository as a repository-dispatch event; it is not committed as a JSON file.
+Do not display or publish account IDs, API keys, order IDs, internal trade IDs, encrypted state, or unrelated position details. The source report committed to this public repository is redacted: it excludes cash, equity, buying power and trade-level execution detail. The complete video payload is generated in the AISCALPER runner's temporary directory, Fernet-encrypted, and sent as an opaque repository-dispatch event. ASET decrypts it only inside its runner into temporary storage; it is not committed as clear JSON. The video itself is public after the user-authorised Buffer/YouTube release, and therefore displays the requested account cash and equity.
 
 Account cash/equity are account-level values; the AISCALPER P/L figures are bot-journal values. Do not imply that these scopes are identical. Closed-trade P/L currently uses fill-price differences and is labelled gross/pre-fees. Open P/L is broker mark-to-market and remains unrealised.
 
 ## Voice and visuals
 
-- Free, CPU-capable Kokoro ONNX 1.0 voice pipeline; use one consistent American-English voice (`am_michael`) with a measured newsroom delivery.
+- Free, CPU-capable Kokoro ONNX 1.0 voice pipeline. A first-run audition produces two identical-script samples (`am_michael` and `af_sarah`); publishing remains blocked until one is listened to and approved. Default is `am_michael` unless the repository variable selects `af_sarah`.
 - Runtime pinned to `kokoro-onnx==0.6.1`; model files pinned to the published Kokoro ONNX v1.0 release. Track model/runtime licences and exact hashes in the release manifest.
 - Do not use paid speech APIs, unofficial public TTS endpoints, voice cloning or unlicensed music.
 - Generate original animated market diagrams, typography, trade-decision flow and P/L/account graphics from the journal data. No generic slide deck, copied scripts, stolen footage or fabricated chart history.
 - 9:16 vertical 1080x1920, 30 fps, target 60–80 seconds (never exceed 90 seconds), English captions, separate SRT and mobile-readable thumbnail.
-- Narration and captions must pronounce/render tickers, dollar amounts, percentages and timestamps accurately. Do not time-compress speech to force duration.
+- Captions are generated from the exact narration script and timed to each spoken segment. Automated release QA measures audio mean/peak level, rejects clipping-risk peaks and long silent gaps, and performs a full media decode. This is not a substitute for listening to the first voice audition or checking unusual ticker pronunciation. Do not time-compress speech to force duration.
 
 ## Automatic release gates
 
@@ -47,7 +47,7 @@ A post is created only when all checks pass:
 - Trade positions reconcile; every included open bot trade has its protective stop verified.
 - Every displayed amount, price, ticker, time and result matches the report.
 - Primary-source and independent-publisher references remain attached to the episode record.
-- Kokoro audio is non-empty, clean, intelligible, no clipping/silence failure, with complete narration.
+- The selected Kokoro voice has passed a human first-run audition; the generated track is non-empty and passes measured loudness, peak and silence-gap checks.
 - Full MP4 decode and stream inspection pass; exact vertical dimensions, frame rate and duration pass.
 - Caption text reconciles with the approved script; SRT timestamps are valid.
 - Scene/motion checks reject frozen-frame or repetitive static-card output.
@@ -69,12 +69,21 @@ In `artclass11/AISCALPER`:
 - `ALPACA_PAPER_API_KEY`
 - `ALPACA_PAPER_API_SECRET`
 - `AISCALPER_STATE_KEY`
-- `ASET_DISPATCH_TOKEN` — fine-grained GitHub token with Contents:write access to `artclass11/ASET-MEDIA`, for the private repository-dispatch event.
+- `ASET_DISPATCH_TOKEN` — fine-grained GitHub token with Contents:write access to `artclass11/ASET-MEDIA`, for the repository-dispatch event.
+- `AISCALPER_DISPATCH_ENCRYPTION_KEY` — a Fernet key; set the **same value** in both repositories so the account/trade payload is encrypted in transit.
 
 In `artclass11/ASET-MEDIA`:
 - `BUFFER_API_KEY` — Buffer API token that can schedule posts to the connected Aset YouTube channel.
+- `AISCALPER_DISPATCH_ENCRYPTION_KEY` — the same Fernet key as the AISCALPER repository secret.
+- `AISCALPER_SHORT_VOICE_APPROVED` — set to `true` only after listening to the audition and approving one voice.
+
+Set the repository variable `AISCALPER_SHORT_VOICE` to `am_michael` or `af_sarah` to choose the approved voice; the default is `am_michael`.
 
 Do not put secret values in files, workflow output, logs, repository variables or issue comments. Missing credentials cause a HOLD; no alternate publisher is used.
+
+## First-run voice approval
+
+After this workflow is merged into the ASET-MEDIA default branch, open GitHub Actions and manually run **AISCALPER Daily English Journal Short**. The `workflow_dispatch` path only creates an audition artifact and never publishes. Download `aiscalper-english-voice-audition`, listen to both WAVs, choose one, set `AISCALPER_SHORT_VOICE` to that voice and add `AISCALPER_SHORT_VOICE_APPROVED=true` as a repository secret. Then configure the two repository secrets above. The daily event will render a preview regardless; it only creates a public release and Buffer schedule after the voice approval and media/data gates pass.
 
 ## Source references
 
