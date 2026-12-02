@@ -594,8 +594,27 @@ def draw_frame(scene: dict[str, Any], elapsed: float, duration: float, bg: Image
         draw.rounded_rectangle((90, 1860, 90 + progress_width, 1875), radius=7, fill=(*PALETTE["mint"], 255))
     return image
 
-def wrap_caption(text: str, width: int = 42) -> str:
-    return "\n".join(textwrap.wrap(text, width=width, break_long_words=False, break_on_hyphens=False))
+def caption_chunks(text: str, width: int = 36, max_lines: int = 2) -> list[str]:
+    words = text.split()
+    chunks: list[str] = []
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        candidate = (current + " " + word).strip()
+        if len(candidate) <= width:
+            current = candidate
+            continue
+        if current:
+            lines.append(current)
+        current = word
+        if len(lines) == max_lines:
+            chunks.append("\\n".join(lines))
+            lines = []
+    if current:
+        lines.append(current)
+    if lines:
+        chunks.append("\\n".join(lines[:max_lines]))
+    return chunks or [text[:width]]
 
 
 def srt_time(seconds: float) -> str:
@@ -651,8 +670,14 @@ def render_media(brief: dict[str, Any], out_dir: Path, model_path: Path, voices_
     for scene, audio, duration in zip(scenes, narration, scene_durations):
         start = cursor
         spoken_duration = len(audio) / float(sample_rate)
-        end = start + spoken_duration
-        cues.append((start, end, wrap_caption(scene["speech"])))
+        caption_parts = caption_chunks(scene["speech"])
+        word_weights = [max(1, len(part.replace("\\n", " ").split())) for part in caption_parts]
+        total_words = sum(word_weights)
+        part_start = start
+        for part, weight in zip(caption_parts, word_weights):
+            part_end = part_start + spoken_duration * (weight / total_words)
+            cues.append((part_start, part_end, part))
+            part_start = part_end
         chunks.append(audio)
         chunks.append(silence)
         cursor += duration
@@ -823,6 +848,26 @@ def quality_gate(video_path: Path, srt_path: Path, frame_count: int, scene_count
     if duration <= 0 or size < 300_000:
         raise HoldError("MP4 duration or file size is invalid.")
     run_command([ffmpeg, "-hide_banner", "-v", "error", "-i", str(video_path), "-f", "null", "-"])
+    audio_stats = run_command([
+        ffmpeg, "-hide_banner", "-i", str(video_path), "-map", "0:a:0",
+        "-af", "volumedetect,silencedetect=noise=-48dB:d=2.0",
+        "-f", "null", "-",
+    ])
+    audio_log = audio_stats.stderr.decode("utf-8", errors="replace")
+    mean_match = re.search(r"mean_volume:\\s*(-?\\d+(?:\\.\\d+)?) dB", audio_log)
+    peak_match = re.search(r"max_volume:\\s*(-?\\d+(?:\\.\\d+)?) dB", audio_log)
+    silence_matches = [float(value) for value in re.findall(r"silence_duration:\\s*(\\d+(?:\\.\\d+)?)", audio_log)]
+    mean_volume = float(mean_match.group(1)) if mean_match else None
+    peak_volume = float(peak_match.group(1)) if peak_match else None
+    longest_silence = max(silence_matches, default=0.0)
+    if mean_volume is None or peak_volume is None:
+        raise HoldError("Audio loudness could not be measured.")
+    if not -30.0 <= mean_volume <= -10.0:
+        raise HoldError(f"Audio mean level is outside the release range ({mean_volume:.1f} dB).")
+    if peak_volume > -0.5:
+        raise HoldError(f"Audio peak is too close to clipping ({peak_volume:.1f} dB).")
+    if longest_silence > 2.2:
+        raise HoldError(f"Audio contains a long silent gap ({longest_silence:.1f}s).")
     srt_text = srt_path.read_text(encoding="utf-8")
     cue_count = len(re.findall(r"(?m)^\d+$", srt_text))
     if cue_count < 7 or "-->" not in srt_text:
@@ -839,6 +884,10 @@ def quality_gate(video_path: Path, srt_path: Path, frame_count: int, scene_count
         "audio_sample_rate": int(audio_stream.get("sample_rate") or 0),
         "audio_channels": int(audio_stream.get("channels") or 0),
         "caption_cues": cue_count,
+        "audio_mean_volume_db": round(mean_volume, 2),
+        "audio_peak_volume_db": round(peak_volume, 2),
+        "longest_silent_gap_seconds": round(longest_silence, 2),
+        "audio_level_gate": "PASS",
         "generated_frames": frame_count,
         "animated_scenes": scene_count,
         "full_file_decode": "PASS",
