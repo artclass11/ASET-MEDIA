@@ -655,7 +655,7 @@ def caption_chunks(text: str, width: int = 36, max_lines: int = 2) -> list[str]:
             lines.append(current)
         current = word
         if len(lines) == max_lines:
-            chunks.append("\\n".join(lines))
+            chunks.append("\n".join(lines))
             lines = []
     if current:
         lines.append(current)
@@ -745,7 +745,7 @@ def render_media(brief: dict[str, Any], out_dir: Path, model_path: Path, voices_
         for scene, weight in zip(group, scene_weights):
             scene_duration = group_duration * (weight / total_words)
             caption_parts = caption_chunks(scene["speech"])
-            part_weights = [max(1, len(part.replace("\\n", " ").split())) for part in caption_parts]
+            part_weights = [max(1, len(part.replace("\n", " ").split())) for part in caption_parts]
             total_caption_words = sum(part_weights)
             part_start = cursor
             for part, part_weight in zip(caption_parts, part_weights):
@@ -905,6 +905,23 @@ def build_description(brief: dict[str, Any]) -> str:
     )
 
 
+def parse_audio_stats(audio_log: str) -> tuple[float, float, float]:
+    """Parse FFmpeg volumedetect/silencedetect output; fail when metrics are absent."""
+    mean_match = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB", audio_log)
+    peak_match = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?) dB", audio_log)
+    silence_matches = [
+        float(value)
+        for value in re.findall(r"silence_duration:\s*(\d+(?:\.\d+)?)", audio_log)
+    ]
+    if mean_match is None or peak_match is None:
+        raise HoldError("Audio loudness could not be measured.")
+    return (
+        float(mean_match.group(1)),
+        float(peak_match.group(1)),
+        max(silence_matches, default=0.0),
+    )
+
+
 def quality_gate(video_path: Path, srt_path: Path, frame_count: int, scene_count: int) -> dict[str, Any]:
     ffmpeg = os.getenv("FFMPEG", "ffmpeg")
     ffprobe = os.getenv("FFPROBE", "ffprobe")
@@ -930,14 +947,7 @@ def quality_gate(video_path: Path, srt_path: Path, frame_count: int, scene_count
         "-f", "null", "-",
     ])
     audio_log = audio_stats.stderr.decode("utf-8", errors="replace")
-    mean_match = re.search(r"mean_volume:\\s*(-?\\d+(?:\\.\\d+)?) dB", audio_log)
-    peak_match = re.search(r"max_volume:\\s*(-?\\d+(?:\\.\\d+)?) dB", audio_log)
-    silence_matches = [float(value) for value in re.findall(r"silence_duration:\\s*(\\d+(?:\\.\\d+)?)", audio_log)]
-    mean_volume = float(mean_match.group(1)) if mean_match else None
-    peak_volume = float(peak_match.group(1)) if peak_match else None
-    longest_silence = max(silence_matches, default=0.0)
-    if mean_volume is None or peak_volume is None:
-        raise HoldError("Audio loudness could not be measured.")
+    mean_volume, peak_volume, longest_silence = parse_audio_stats(audio_log)
     if not -30.0 <= mean_volume <= -10.0:
         raise HoldError(f"Audio mean level is outside the release range ({mean_volume:.1f} dB).")
     if peak_volume > -0.5:
