@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 IST = ZoneInfo("Asia/Kolkata")
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
-VOICE = os.getenv("AISCALPER_SHORT_VOICE", "af_bella").strip() or "am_michael"
+VOICE = os.getenv("AISCALPER_SHORT_VOICE", "af_bella").strip() or "af_bella"
 VOICE_MODEL = "Kokoro ONNX v1.0 (82M)"
 CHANNEL_ID = "6af01ffc62b70b94b0baef5e"
 BUFFER_API_URL = "https://api.buffer.com"
@@ -116,16 +116,17 @@ def validate_brief(brief: dict[str, Any], now: datetime | None = None) -> None:
 
 
 def spell_money(value: float, signed: bool = False) -> str:
-    amount = abs(float(value))
-    whole = int(amount)
-    cents = int(round((amount - whole) * 100))
+    total_cents = int(round(abs(float(value)) * 100))
+    whole, cents = divmod(total_cents, 100)
     words = num2words(whole)
     if cents:
         words += " dollars and " + num2words(cents) + " cents"
     else:
         words += " dollars"
     if signed:
-        return ("a gain of " if value >= 0 else "a loss of ") + words
+        if total_cents == 0:
+            return "zero dollars"
+        return ("a gain of " if value > 0 else "a loss of ") + words
     return words
 
 
