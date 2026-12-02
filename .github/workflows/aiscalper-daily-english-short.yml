@@ -229,8 +229,8 @@ jobs:
           except HTTPError as error:
               if error.code == 404:
                   with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                      output.write("new_release=true\\n")
-                      output.write("already_scheduled=false\\n")
+                      output.write("new_release=true\n")
+                      output.write("already_scheduled=false\n")
                   print("No release for this date exists; one may be created.")
                   raise SystemExit(0)
               raise SystemExit(f"Could not safely reconcile existing release (HTTP {error.code}).")
@@ -238,8 +238,8 @@ jobs:
           asset_names = {asset.get("name") for asset in release.get("assets", [])}
           if "buffer_receipt.json" in asset_names:
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                  output.write("new_release=false\\n")
-                  output.write("already_scheduled=true\\n")
+                  output.write("new_release=false\n")
+                  output.write("already_scheduled=true\n")
               print("A Buffer receipt already exists for this date; skipping duplicate scheduling.")
               raise SystemExit(0)
 
