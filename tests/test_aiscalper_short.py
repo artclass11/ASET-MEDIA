@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from scripts.aiscalper_short import HoldError, build_story, caption_chunks, parse_audio_stats, validate_brief
+from scripts.aiscalper_short import HoldError, analyse_frame_motion, build_story, caption_chunks, parse_audio_stats, validate_brief
 
 
 def make_brief(trades=None):
@@ -167,3 +167,23 @@ def test_audio_qa_parses_ffmpeg_loudness_and_silence_metrics():
 def test_audio_qa_fails_closed_when_loudness_metrics_are_missing():
     with pytest.raises(HoldError):
         parse_audio_stats("FFmpeg completed but volume metrics were missing")
+
+
+
+def test_visual_motion_gate_rejects_a_frozen_video():
+    import numpy as np
+
+    frozen = np.zeros((10, 8, 8, 3), dtype=np.uint8)
+    with pytest.raises(HoldError):
+        analyse_frame_motion(frozen)
+
+
+def test_visual_motion_gate_accepts_a_moving_original_graphic():
+    import numpy as np
+
+    frames = np.zeros((10, 8, 8, 3), dtype=np.uint8)
+    for index in range(10):
+        frames[index, :, index % 8, :] = 255
+    mean_delta, moving_fraction = analyse_frame_motion(frames)
+    assert mean_delta > 0.4
+    assert moving_fraction >= 0.60
