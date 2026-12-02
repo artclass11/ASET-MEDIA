@@ -209,7 +209,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "title": f"{symbol} {direction_label.upper()}",
             "body": "The actual AISCALPER paper-trade journal",
             "metric": "TRADE LOGIC",
-            "speech": f"A I Scalper paper journal for {date_label}. Here is the actual decision behind the {symbol_say} {direction_label} trade.",
+            "speech": f"AISCALPER paper journal, {date_label}. One actual {symbol_say} {direction_label} trade, from catalyst to result.",
         })
         scenes.append({
             "kind": "catalyst",
@@ -219,7 +219,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "footer": publisher_text,
             "score": impact,
             "publishers": publishers,
-            "speech": f"The catalyst was this reported event: {headline}. It scored {num2words(impact)} out of ten, was corroborated by {publisher_text}, and had a linked primary source.",
+            "speech": f"The catalyst: {headline}. It scored {num2words(impact)} out of ten, was reported by {publisher_text}, and linked to a primary source.",
         })
         if spread is not None and vwap is not None and last_close is not None and volume_ratio is not None:
             relationship = "above" if last_close > vwap else "below"
@@ -238,7 +238,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
                 "vwap": vwap,
                 "volume_ratio": volume_ratio,
                 "average_dollar_volume": avg_dollar_volume,
-                "speech": f"At confirmation, the spread was {num2words(spread)} percent. The last close was {relationship} session V W A P, and recent five-bar volume was {num2words(volume_ratio)} times the prior five-bar window.{liquidity}",
+                "speech": f"The recorded checks showed a {num2words(spread)} percent spread, price {relationship} V W A P, and recent five-bar volume {num2words(volume_ratio)} times the prior five bars.{liquidity}",
             })
         stop_verified = bool(trade.get("protective_trailing_stop_verified"))
         stop_label = "3% TRAILING STOP VERIFIED" if stop_verified else "NO VERIFIED STOP CLAIM"
@@ -257,7 +257,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "quantity": qty,
             "direction": direction_label,
             "stop_verified": stop_verified,
-            "speech": f"The verified paper entry was {num2words(qty)} shares at {spell_money(entry)}. The order used the strategy's bounded limit-price rule. {protection_speech}",
+            "speech": f"Paper fill: {num2words(qty)} shares at {spell_money(entry)}. The strategy used a bounded limit price. {protection_speech}",
         })
         if status == "CLOSED":
             exit_price = number(trade.get("exit_price_usd")) or 0
@@ -275,7 +275,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
                 "entry_price": entry,
                 "exit_price": exit_price,
                 "trade_status": "CLOSED",
-                "speech": f"The trade closed at {spell_money(exit_price)}. Its realised gross result was {spell_money(pnl, signed=True)}, or {num2words(abs(pct))} percent as a {outcome}, before fees.",
+                "speech": f"Closed at {spell_money(exit_price)}. Realised gross P and L: {spell_money(pnl, signed=True)}, {num2words(abs(pct))} percent, before fees.",
             })
         else:
             mark = number(trade.get("mark_price_usd")) or 0
@@ -293,7 +293,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
                 "entry_price": entry,
                 "mark_price": mark,
                 "trade_status": "OPEN",
-                "speech": f"This position is still open. At the latest broker mark of {spell_money(mark)}, its unrealised result was {spell_money(pnl, signed=True)}. That is not a realised profit or loss.",
+                "speech": f"The position remains open. At broker mark {spell_money(mark)}, unrealised P and L is {spell_money(pnl, signed=True)}. It is not realised.",
             })
     else:
         screened = int(brief.get("screened_headlines") or 0)
@@ -303,7 +303,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "title": "NO FORCED TRADES",
             "body": "A verified no-fill day is part of the journal",
             "metric": "NO NEW FILL",
-            "speech": f"A I Scalper paper journal for {date_label}. There was no verified new paper fill in this report, and the system does not force a trade just to make a video.",
+            "speech": f"AISCALPER paper journal, {date_label}. No new paper fill was recorded. The system never forces a trade just to make a video.",
         })
         candidates = list(brief.get("candidates") or [])
         if candidates:
@@ -322,11 +322,9 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
                 "publishers": candidate_publishers,
                 "footer": "NEWS EVIDENCE CLEARED • EXECUTION NOT RECORDED",
                 "speech": (
-                    f"The top research candidate was {candidate_symbol}. The reported catalyst was: "
-                    f"{candidate_headline}. It cleared the two-publisher and primary-source evidence filter, "
-                    f"with an impact score of {num2words(candidate_score)} out of ten. "
-                    "That is not a trade signal by itself. Technical and execution conditions still apply, "
-                    "and this report records no new filled entry."
+                    f"Research candidate {candidate_symbol}: {candidate_headline}. "
+                    f"It scored {num2words(candidate_score)} out of ten and cleared the independent-publisher and primary-source checks. "
+                    "It is not a trade signal; this report records no filled entry."
                 ),
             })
         scenes.append({
@@ -338,8 +336,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "screened": screened,
             "passed": passed,
             "speech": (
-                f"The research screen reviewed {num2words(screened)} headlines. "
-                f"{num2words(passed)} passed the high-impact evidence gate, which requires at least two independent publishers and a primary source."
+                f"The screen reviewed {num2words(screened)} headlines; {num2words(passed)} passed the high-impact gate requiring two independent publishers and a primary source."
             ),
         })
         scenes.append({
@@ -348,7 +345,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "body": "Fresh quote  •  Spread ≤ 0.20%  •  Liquidity ≥ $25m",
             "metric": "VWAP + TREND",
             "footer": "5-BAR VOLUME CONFIRMATION REQUIRED",
-            "speech": "An entry also needs a fresh quote, a spread no wider than zero point two percent, at least twenty-five million dollars of average daily liquidity, expanding five-bar volume, and price confirmation against V W A P and trend.",
+            "speech": "No order is allowed without a fresh quote, spread at or below zero point two percent, twenty-five million dollars in average daily liquidity, expanding five-bar volume, and V W A P plus trend alignment.",
         })
         scenes.append({
             "kind": "no_trade",
@@ -356,7 +353,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "body": "Four entries per day is a limit, not a target",
             "metric": "DISCIPLINE",
             "footer": "NO EXECUTION • NO INVENTED P/L",
-            "speech": "No new entry was filled in this snapshot. The four-entry daily limit is a ceiling, not a quota. If the full conditions do not line up, the system stays out.",
+            "speech": "No entry was filled. Four entries per day is a limit, not a target. If every condition does not line up, the system stays out.",
         })
 
     scenes.append({
@@ -375,23 +372,21 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
         "unrealized": unrealized,
         "combined": combined,
         "speech": (
-            f"For the latest recorded U S trading session, {pnl_session_date}, "
-            f"realised AISCALPER gross profit and loss was {spell_money(realized, signed=True)}. "
-            f"Current open positions show {spell_money(unrealized, signed=True)} unrealised. "
-            f"Combined, that is {spell_money(combined, signed=True)}, before fees."
+            f"Latest U S session, {pnl_session_date}: realised gross P and L {spell_money(realized, signed=True)}. "
+            f"Open bot positions: {spell_money(unrealized, signed=True)} unrealised. "
+            f"Combined: {spell_money(combined, signed=True)}, before fees."
             if pnl_session_date else
-            f"No closed AISCALPER trade is recorded in the last seven days. "
-            f"Realised profit and loss for the available window is {spell_money(realized, signed=True)}. "
-            f"Current open positions show {spell_money(unrealized, signed=True)} unrealised."
+            f"No closed trade in the last seven days. Realised P and L: {spell_money(realized, signed=True)}. "
+            f"Open bot positions: {spell_money(unrealized, signed=True)} unrealised."
         ),
     })
     equity_change = number(account.get("equity_change_since_prior_close_usd"))
     account_speech = (
-        f"Paper cash remaining was {spell_money(cash)}. Total paper account equity was {spell_money(equity)}."
+        f"Paper cash remaining: {spell_money(cash)}. Total account equity: {spell_money(equity)}."
     )
     if equity_change is not None:
-        account_speech += f" Account equity changed by {spell_money(equity_change, signed=True)} since the prior close."
-    account_speech += f" This snapshot was taken at {local.strftime('%I:%M %p')} India time. Cash and equity are different measures. Account figures include all account activity, while the P and L above is the AISCALPER journal only."
+        account_speech += f" Equity changed {spell_money(equity_change, signed=True)} since the prior close."
+    account_speech += f" Snapshot time: {local.strftime('%I:%M %p')} India time. Cash and equity differ; account balances cover all account activity, while the P and L above is AISCALPER only."
     scenes.append({
         "kind": "account",
         "title": "PAPER ACCOUNT SNAPSHOT",
@@ -409,7 +404,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
         "body": "Real journal data • Original graphics • Source-linked",
         "metric": "NOT A SIGNAL",
         "footer": "EDUCATIONAL JOURNAL • NOT INVESTMENT ADVICE",
-        "speech": "This is a record of a simulated paper-trading system, not a recommendation to buy or sell. Paper fills and results do not guarantee live trading outcomes.",
+        "speech": "This is simulated paper trading, not investment advice. Paper results do not predict live or future performance.",
     })
     return scenes
 
@@ -860,8 +855,8 @@ def render_media(brief: dict[str, Any], out_dir: Path, model_path: Path, voices_
         },
         "sources": sorted({
             url
-            for trade_row in brief.get("trades", [])
-            for url in (trade_row.get("source_urls") or []) + (trade_row.get("primary_sources") or [])
+            for row in (list(brief.get("trades", [])) + list(brief.get("candidates", [])))
+            for url in (row.get("source_urls") or []) + (row.get("primary_sources") or [])
         })[:20],
         "scene_count": len(scenes),
         "frame_count": frame_count,
