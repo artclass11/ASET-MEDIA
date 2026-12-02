@@ -10,6 +10,7 @@ import subprocess
 import sys
 import textwrap
 from datetime import datetime, time, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -133,8 +134,17 @@ def signed_money(value: float) -> str:
 
 
 def ticker_speech(symbol: str) -> str:
-    clean = re.sub(r"[^A-Za-z0-9]", " ", str(symbol).upper()).strip()
-    return " ".join(clean.split())
+    parts: list[str] = []
+    for character in str(symbol).upper():
+        if character.isalpha():
+            parts.append(character)
+        elif character.isdigit():
+            parts.append(num2words(int(character)))
+        elif character == ".":
+            parts.append("dot")
+        elif character == "-":
+            parts.append("dash")
+    return " ".join(parts) or str(symbol)
 
 
 def publisher_names(values: list[str]) -> list[str]:
@@ -363,6 +373,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
     return scenes
 
 
+@lru_cache(maxsize=32)
 def font(path: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(path, size=size)
 
@@ -775,9 +786,9 @@ def render_media(brief: dict[str, Any], out_dir: Path, model_path: Path, voices_
 
     generated = datetime.fromisoformat(str(brief["generated_at"]).replace("Z", "+00:00"))
     publish_date_ist = generated.astimezone(IST).date().isoformat()
-    run_id = os.getenv("GITHUB_RUN_ID", "local")
-    run_attempt = os.getenv("GITHUB_RUN_ATTEMPT", "1")
-    release_tag = f"aiscalper-short-{publish_date_ist}-{run_id}-{run_attempt}"
+    # One immutable per-day release tag makes retries idempotent and prevents
+    # a second Buffer post from being created for the same reporting snapshot.
+    release_tag = f"aiscalper-short-{publish_date_ist}"
     manifest = {
         "schema_version": 1,
         "release_decision": "PASS_TECHNICAL_AND_DATA_GATES",
