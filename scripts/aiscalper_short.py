@@ -905,6 +905,41 @@ def build_description(brief: dict[str, Any]) -> str:
     )
 
 
+def analyse_frame_motion(frames: np.ndarray) -> tuple[float, float]:
+    """Return mean frame-to-frame pixel change and moving-transition fraction."""
+    if frames.ndim != 4 or frames.shape[0] < 8:
+        raise HoldError("Not enough sampled video frames to validate motion.")
+    differences = np.abs(np.diff(frames.astype(np.int16), axis=0)).mean(axis=(1, 2, 3))
+    mean_change = float(differences.mean()) if differences.size else 0.0
+    moving_fraction = float((differences > 0.25).mean()) if differences.size else 0.0
+    if mean_change < 0.4 or moving_fraction < 0.60:
+        raise HoldError(
+            f"Video appears frozen or insufficiently animated "
+            f"(mean frame delta={mean_change:.3f}, moving transitions={moving_fraction:.1%})."
+        )
+    return mean_change, moving_fraction
+
+
+def visual_motion_stats(video_path: Path) -> tuple[float, float, int]:
+    ffmpeg = os.getenv("FFMPEG", "ffmpeg")
+    sample_width, sample_height = 270, 480
+    frame_bytes = sample_width * sample_height * 3
+    extracted = run_command([
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-i", str(video_path),
+        "-vf", f"fps=1,scale={sample_width}:{sample_height}:flags=area",
+        "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+    ])
+    usable_bytes = len(extracted.stdout) - (len(extracted.stdout) % frame_bytes)
+    frame_count = usable_bytes // frame_bytes
+    if frame_count < 8:
+        raise HoldError("Video did not provide enough sampled frames for motion QA.")
+    frames = np.frombuffer(extracted.stdout[:usable_bytes], dtype=np.uint8).reshape(
+        frame_count, sample_height, sample_width, 3
+    )
+    mean_change, moving_fraction = analyse_frame_motion(frames)
+    return mean_change, moving_fraction, frame_count
+
+
 def parse_audio_stats(audio_log: str) -> tuple[float, float, float]:
     """Parse FFmpeg volumedetect/silencedetect output; fail when metrics are absent."""
     mean_match = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?) dB", audio_log)
@@ -941,6 +976,7 @@ def quality_gate(video_path: Path, srt_path: Path, frame_count: int, scene_count
     if duration <= 0 or size < 300_000:
         raise HoldError("MP4 duration or file size is invalid.")
     run_command([ffmpeg, "-hide_banner", "-v", "error", "-i", str(video_path), "-f", "null", "-"])
+    mean_frame_change, moving_fraction, sampled_frames = visual_motion_stats(video_path)
     audio_stats = run_command([
         ffmpeg, "-hide_banner", "-i", str(video_path), "-map", "0:a:0",
         "-af", "volumedetect,silencedetect=noise=-48dB:d=2.0",
@@ -970,6 +1006,10 @@ def quality_gate(video_path: Path, srt_path: Path, frame_count: int, scene_count
         "audio_sample_rate": int(audio_stream.get("sample_rate") or 0),
         "audio_channels": int(audio_stream.get("channels") or 0),
         "caption_cues": cue_count,
+        "sampled_frames_for_motion": sampled_frames,
+        "mean_frame_pixel_change": round(mean_frame_change, 3),
+        "moving_frame_transition_fraction": round(moving_fraction, 3),
+        "visual_motion_gate": "PASS",
         "audio_mean_volume_db": round(mean_volume, 2),
         "audio_peak_volume_db": round(peak_volume, 2),
         "longest_silent_gap_seconds": round(longest_silence, 2),
