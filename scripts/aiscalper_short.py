@@ -205,6 +205,8 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "body": headline,
             "metric": f"{impact} / 10",
             "footer": publisher_text,
+            "score": impact,
+            "publishers": publishers,
             "speech": f"The catalyst was this reported event: {headline}. It scored {num2words(impact)} out of ten, was corroborated by {publisher_text}, and had a linked primary source.",
         })
         if spread is not None and vwap is not None and last_close is not None and volume_ratio is not None:
@@ -219,6 +221,11 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
                 "body": f"Spread {spread:.2f}%  |  Last $" + f"{last_close:,.2f}" + "  |  VWAP $" + f"{vwap:,.2f}" + f"  |  Volume {volume_ratio:.2f}x",
                 "metric": f"{spread:.2f}%",
                 "footer": "SPREAD • VWAP • VOLUME • LIQUIDITY",
+                "spread": spread,
+                "last_close": last_close,
+                "vwap": vwap,
+                "volume_ratio": volume_ratio,
+                "average_dollar_volume": avg_dollar_volume,
                 "speech": f"At confirmation, the spread was {num2words(spread)} percent. The last close was {relationship} session V W A P, and recent five-bar volume was {num2words(volume_ratio)} times the prior five-bar window.{liquidity}",
             })
         stop_verified = bool(trade.get("protective_trailing_stop_verified"))
@@ -234,6 +241,10 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "body": f"{direction_label.upper()}  •  {qty:g} shares  •  {stop_label}",
             "metric": "$" + f"{entry:,.2f}",
             "footer": "ENTRY PRICE • BROKER FILL",
+            "entry_price": entry,
+            "quantity": qty,
+            "direction": direction_label,
+            "stop_verified": stop_verified,
             "speech": f"The verified paper entry was {num2words(qty)} shares at {spell_money(entry)}. The order used the strategy's bounded limit-price rule. {protection_speech}",
         })
         if status == "CLOSED":
@@ -247,6 +258,11 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
                 "body": "Exit $" + f"{exit_price:,.2f}  •  {pct:+.2f}%  •  GROSS / PRE-FEES",
                 "metric": signed_money(pnl),
                 "footer": "REALISED P/L",
+                "pnl": pnl,
+                "pnl_pct": pct,
+                "entry_price": entry,
+                "exit_price": exit_price,
+                "trade_status": "CLOSED",
                 "speech": f"The trade closed at {spell_money(exit_price)}. Its realised gross result was {spell_money(pnl, signed=True)}, or {num2words(abs(pct))} percent as a {outcome}, before fees.",
             })
         else:
@@ -260,6 +276,11 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
                 "body": "Mark $" + f"{mark:,.2f}  •  {pct * 100:+.2f}%  •  NOT REALISED",
                 "metric": signed_money(pnl),
                 "footer": "UNREALISED P/L",
+                "pnl": pnl,
+                "pnl_pct": pct,
+                "entry_price": entry,
+                "mark_price": mark,
+                "trade_status": "OPEN",
                 "speech": f"This position is still open. At the latest broker mark of {spell_money(mark)}, its unrealised result was {spell_money(pnl, signed=True)}. That is not a realised profit or loss.",
             })
     else:
@@ -278,6 +299,8 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "body": f"{screened} headlines screened  •  {passed} passed the high-impact evidence gate",
             "metric": f"{passed} PASSED",
             "footer": "2 INDEPENDENT PUBLISHERS • PRIMARY SOURCE • IMPACT 8+",
+            "screened": screened,
+            "passed": passed,
             "speech": (
                 f"The research screen reviewed {num2words(screened)} headlines. "
                 f"{num2words(passed)} passed the high-impact evidence gate, which requires at least two independent publishers and a primary source."
@@ -306,6 +329,9 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
         "body": f"Realised {signed_money(realized)}  •  Open unrealised {signed_money(unrealized)}",
         "metric": signed_money(combined),
         "footer": "COMBINED JOURNAL VIEW • GROSS / PRE-FEES",
+        "realized": realized,
+        "unrealized": unrealized,
+        "combined": combined,
         "speech": f"Across the AISCALPER journal, realised gross profit and loss today was {spell_money(realized, signed=True)}. Current open positions show {spell_money(unrealized, signed=True)} unrealised. Combined, that is {spell_money(combined, signed=True)}, before fees.",
     })
     equity_change = number(account.get("equity_change_since_prior_close_usd"))
@@ -314,7 +340,7 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
     )
     if equity_change is not None:
         account_speech += f" Account equity changed by {spell_money(equity_change, signed=True)} since the prior close."
-    account_speech += f" This snapshot was taken at {local.strftime('%I:%M %p')} India time. Cash and equity are different measures."
+    account_speech += f" This snapshot was taken at {local.strftime('%I:%M %p')} India time. Cash and equity are different measures. Account figures include all account activity, while the P and L above is the AISCALPER journal only."
     scenes.append({
         "kind": "account",
         "title": "PAPER ACCOUNT SNAPSHOT",
@@ -322,6 +348,8 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
         "metric": "$" + f"{cash:,.2f}",
         "submetric": "$" + f"{equity:,.2f}",
         "footer": "CASH REMAINING                         PAPER EQUITY",
+        "cash": cash,
+        "equity": equity,
         "speech": account_speech,
     })
     scenes.append({
