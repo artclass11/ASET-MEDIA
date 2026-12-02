@@ -92,21 +92,34 @@ jobs:
       - name: Install pinned runtime
         run: python -m pip install --upgrade pip && pip install -r requirements-aiscalper-short.txt
 
-      - name: Load private dispatch payload into runner temp storage
+      - name: Decrypt private dispatch payload into runner temp storage
         shell: bash
+        env:
+          AISCALPER_DISPATCH_ENCRYPTION_KEY: ${{ secrets.AISCALPER_DISPATCH_ENCRYPTION_KEY }}
         run: |
           set -Eeuo pipefail
           python - <<'PY'
           import json, os
+          from cryptography.fernet import Fernet, InvalidToken
           with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as event_file:
               event = json.load(event_file)
-          brief = (event.get('client_payload') or {}).get('brief')
+          encrypted = (event.get('client_payload') or {}).get('brief_encrypted')
+          if not isinstance(encrypted, str) or not encrypted:
+              raise SystemExit('Missing encrypted paper journal payload; refusing to render.')
+          key = os.environ.get('AISCALPER_DISPATCH_ENCRYPTION_KEY', '')
+          if not key:
+              raise SystemExit('Private journal decryption secret is missing; refusing to render.')
+          try:
+              plaintext = Fernet(key.encode()).decrypt(encrypted.encode('ascii'))
+              brief = json.loads(plaintext.decode('utf-8'))
+          except (ValueError, InvalidToken, UnicodeDecodeError, json.JSONDecodeError) as error:
+              raise SystemExit('Private journal payload failed authentication/decryption; refusing to render.') from error
           if not isinstance(brief, dict):
-              raise SystemExit('Missing private client_payload.brief; refusing to render.')
+              raise SystemExit('Decrypted paper journal is not a JSON object; refusing to render.')
           target = os.path.join(os.environ['RUNNER_TEMP'], 'aiscalper-daily-video-input.json')
           with open(target, 'w', encoding='utf-8') as output:
               json.dump(brief, output, ensure_ascii=False)
-          print('Validated private dispatch envelope; report values are not printed.')
+          print('Private journal payload authenticated and written to runner temp storage; values are not printed.')
           PY
 
       - name: Restore or download Kokoro model files
