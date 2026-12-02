@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+
+from scripts.aiscalper_short import HoldError, build_story, caption_chunks, validate_brief
+
+
+def make_brief(trades=None):
+    return {
+        "schema_version": 2,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "report_date_new_york": "2026-12-02",
+        "paper_only": True,
+        "publication_eligible": True,
+        "reconciliation_required": False,
+        "screened_headlines": 50,
+        "passed_news_gate": 1,
+        "paper_account": {
+            "cash_remaining_usd": 900.0,
+            "equity_usd": 1100.0,
+            "equity_change_since_prior_close_usd": 20.0,
+        },
+        "journal": {
+            "filled_entries_today": 1,
+            "closed_trades_today": 1,
+            "realized_pnl_gross_usd_today": 25.0,
+            "open_unrealized_pnl_usd_now": 15.0,
+            "realized_plus_open_unrealized_pnl_usd": 40.0,
+        },
+        "trades": trades or [],
+        "candidates": [],
+    }
+
+
+def test_closed_trade_story_uses_the_actual_journal_data_and_labels_account_scope():
+    brief = make_brief([{
+        "status": "CLOSED",
+        "symbol": "ABC",
+        "direction": "long",
+        "quantity": 5,
+        "entry_price_usd": 100.0,
+        "exit_price_usd": 105.0,
+        "realized_pnl_gross_usd": 25.0,
+        "realized_pnl_pct": 5.0,
+        "headline": "ABC beats quarterly revenue estimates",
+        "impact_score": 9,
+        "news_publishers": ["reuters.com", "cnbc.com"],
+        "primary_sources": ["https://www.sec.gov/Archives/example"],
+        "source_urls": ["https://www.reuters.com/example"],
+        "technical_confirmation": {
+            "spread_pct": 0.1,
+            "vwap_usd": 99.5,
+            "last_close_usd": 101.0,
+            "average_dollar_volume_usd": 50_000_000,
+            "recent_volume_ratio": 1.2,
+        },
+        "protective_trailing_stop_verified": True,
+    }])
+    scenes = build_story(brief)
+    kinds = [scene["kind"] for scene in scenes]
+    assert "catalyst" in kinds
+    assert "logic" in kinds
+    assert "execution" in kinds
+    assert "result" in kinds
+    result = next(scene for scene in scenes if scene["kind"] == "result")
+    account = next(scene for scene in scenes if scene["kind"] == "account")
+    assert result["metric"] == "+$25.00"
+    assert "realised gross result" in result["speech"]
+    assert account["metric"] == "$900.00"
+    assert account["submetric"] == "$1,100.00"
+    assert "AISCALPER journal only" in account["speech"]
+
+
+def test_open_trade_story_never_calls_unrealized_pnl_realized():
+    brief = make_brief([{
+        "status": "OPEN",
+        "symbol": "ABC",
+        "direction": "long",
+        "quantity": 5,
+        "entry_price_usd": 100.0,
+        "mark_price_usd": 103.0,
+        "unrealized_pnl_usd": 15.0,
+        "unrealized_pnl_pct": 0.03,
+        "headline": "ABC beats quarterly revenue estimates",
+        "impact_score": 9,
+        "news_publishers": ["reuters.com", "cnbc.com"],
+        "primary_sources": ["https://www.sec.gov/Archives/example"],
+        "source_urls": ["https://www.reuters.com/example"],
+        "technical_confirmation": {"spread_pct": 0.1, "vwap_usd": 99.5, "last_close_usd": 101.0, "recent_volume_ratio": 1.2},
+        "protective_trailing_stop_verified": True,
+    }])
+    result = next(scene for scene in build_story(brief) if scene["kind"] == "result")
+    assert result["metric"] == "+$15.00"
+    assert "still open" in result["speech"]
+    assert "not a realised profit or loss" in result["speech"]
+
+
+def test_no_trade_story_says_no_forced_entry_and_does_not_invent_a_pnl():
+    brief = make_brief([])
+    scenes = build_story(brief)
+    assert any("NO FORCED TRADES" in scene["title"] for scene in scenes)
+    assert any("no new entry was filled" in scene["speech"] for scene in scenes)
+    assert not any(scene.get("trade_status") for scene in scenes)
+
+
+def test_rejects_live_or_unreconciled_account():
+    brief = make_brief([])
+    brief["paper_only"] = False
+    with pytest.raises(HoldError):
+        validate_brief(brief)
+    brief["paper_only"] = True
+    brief["publication_eligible"] = False
+    with pytest.raises(HoldError):
+        validate_brief(brief)
+
+
+def test_caption_chunks_are_limited_to_two_readable_lines():
+    chunks = caption_chunks("This narration explains the exact catalyst and then the technical entry confirmation before the position result is shown on screen.")
+    assert len(chunks) >= 2
+    assert all(len(chunk.splitlines()) <= 2 for chunk in chunks)
+    assert all(all(len(line) <= 36 for line in chunk.splitlines()) for chunk in chunks)
