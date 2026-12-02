@@ -29,3 +29,8 @@ Global listed equities and market structure across the US, India, Europe and Asi
 ## Current archive
 
 See [content-index.json](content-index.json) and [the production ledger](content/aset/production-ledger.json). The latest 24 November 2026 package compares India's CPI, WPI and eight-core-industry output. It contains separate Marathi Short and long-form scripts, primary-source research, motion-graphics data, visual plan, metadata, description, editable SVG thumbnail source and QA/rights manifests. Both formats remain pre-production HOLD: no licensed, auditioned Marathi voice or verified DOCS Blender runner was available, and no final MP4, SRT, raster thumbnail or final-media hash exists. The 23 November 2026 crude-oil/Hormuz package is also pre-production only.
+
+
+## Separate English AISCALPER journal lane
+
+ASET also hosts a dedicated English Short workflow for the AISCALPER paper-trading journal. It is separate from the Marathi-first editorial pipeline and only uses verified paper-account fills, trade logic, latest-session P/L and balance snapshots. See [Daily AISCALPER Shorts](docs/DAILY_AISCALPER_SHORTS.md) for the architecture, privacy boundaries, voice audition, QA and Buffer 09:00 IST release gates.
