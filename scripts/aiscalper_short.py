@@ -304,6 +304,30 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
             "metric": "NO NEW FILL",
             "speech": f"A I Scalper paper journal for {date_label}. There was no verified new paper fill in this report, and the system does not force a trade just to make a video.",
         })
+        candidates = list(brief.get("candidates") or [])
+        if candidates:
+            candidate = candidates[0]
+            candidate_symbol = str(candidate.get("symbol") or "Market")
+            candidate_headline = " ".join(str(candidate.get("headline") or "Verified market catalyst").split())
+            candidate_score = int(candidate.get("impact_score") or 0)
+            candidate_publishers = publisher_names(list(candidate.get("news_publishers") or []))
+            candidate_source_text = ", ".join(candidate_publishers) if candidate_publishers else "independent publishers"
+            scenes.append({
+                "kind": "catalyst",
+                "title": "RESEARCH CANDIDATE • NOT A TRADE",
+                "body": candidate_symbol + ": " + candidate_headline,
+                "metric": f"{candidate_score} / 10",
+                "score": candidate_score,
+                "publishers": candidate_publishers,
+                "footer": "NEWS EVIDENCE CLEARED • EXECUTION NOT RECORDED",
+                "speech": (
+                    f"The top research candidate was {candidate_symbol}. The reported catalyst was: "
+                    f"{candidate_headline}. It cleared the two-publisher and primary-source evidence filter, "
+                    f"with an impact score of {num2words(candidate_score)} out of ten. "
+                    "That is not a trade signal by itself. Technical and execution conditions still apply, "
+                    "and this report records no new filled entry."
+                ),
+            })
         scenes.append({
             "kind": "no_trade",
             "title": "THE NEWS FILTER",
