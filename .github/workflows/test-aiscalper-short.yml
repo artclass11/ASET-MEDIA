@@ -1,0 +1,53 @@
+name: ASET AISCALPER Short Tests
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'scripts/aiscalper_short.py'
+      - 'scripts/voice_audition.py'
+      - 'tests/test_aiscalper_short.py'
+      - 'requirements-aiscalper-short.txt'
+      - '.github/workflows/test-aiscalper-short.yml'
+  pull_request:
+    paths:
+      - 'scripts/aiscalper_short.py'
+      - 'scripts/voice_audition.py'
+      - 'tests/test_aiscalper_short.py'
+      - 'requirements-aiscalper-short.txt'
+      - '.github/workflows/test-aiscalper-short.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install system phonemizer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng fonts-dejavu-core
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-aiscalper-short.txt
+
+      - name: Install pinned runtime and tests
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-aiscalper-short.txt
+
+      - name: Compile Short renderer
+        run: python -m compileall -q scripts tests
+
+      - name: Run journal story, caption and audio-QA tests
+        run: pytest -q tests/test_aiscalper_short.py
