@@ -70,7 +70,8 @@ def test_closed_trade_story_uses_the_actual_journal_data_and_labels_account_scop
     assert "realised gross result" in result["speech"]
     assert account["metric"] == "$900.00"
     assert account["submetric"] == "$1,100.00"
-    assert "AISCALPER journal only" in account["speech"]
+    assert "AISCALPER only" in account["speech"]
+    assert sum(len(scene["speech"].split()) for scene in scenes) <= 220
 
 
 def test_open_trade_story_never_calls_unrealized_pnl_realized():
@@ -121,3 +122,25 @@ def test_caption_chunks_are_limited_to_two_readable_lines():
     assert len(chunks) >= 2
     assert all(len(chunk.splitlines()) <= 2 for chunk in chunks)
     assert all(all(len(line) <= 36 for line in chunk.splitlines()) for chunk in chunks)
+    reconstructed = " ".join(" ".join(chunk.splitlines()) for chunk in chunks)
+    assert reconstructed == " ".join("This narration explains the exact catalyst and then the technical entry confirmation before the position result is shown on screen.".split())
+
+
+
+def test_research_candidate_is_clearly_not_a_trade_and_sources_are_preserved():
+    brief = make_brief([])
+    brief["candidates"] = [{
+        "symbol": "ABC",
+        "direction": "long",
+        "impact_score": 9,
+        "headline": "ABC receives a material regulatory approval",
+        "news_publishers": ["reuters.com", "cnbc.com"],
+        "primary_sources": ["https://www.sec.gov/example"],
+        "source_urls": ["https://www.reuters.com/example"],
+    }]
+    scenes = build_story(brief)
+    candidate = next(scene for scene in scenes if scene.get("score") == 9)
+    assert candidate["title"] == "RESEARCH CANDIDATE • NOT A TRADE"
+    assert "not a trade signal" in candidate["speech"]
+    assert any("no new paper fill" in scene["speech"] for scene in scenes)
+    assert sum(len(scene["speech"].split()) for scene in scenes) <= 220
