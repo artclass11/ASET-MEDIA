@@ -195,8 +195,56 @@ jobs:
               output.write('title=' + manifest['youtube_title'] + '\n')
           PY
 
-      - name: Publish immutable release assets for Buffer's direct download
+
+      - name: Check for an existing daily release and Buffer receipt
+        id: release-idempotency
         if: steps.publish-preflight.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release-data.outputs.tag }}
+        run: |
+          set -Eeuo pipefail
+          python - <<'PY'
+          import json, os
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          tag = os.environ["RELEASE_TAG"]
+          url = f"https://api.github.com/repos/{repository}/releases/tags/{tag}"
+          request = Request(url, headers={
+              "Accept": "application/vnd.github+json",
+              "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+              "X-GitHub-Api-Version": "2022-11-28",
+          })
+          try:
+              with urlopen(request, timeout=30) as response:
+                  release = json.loads(response.read().decode("utf-8"))
+          except HTTPError as error:
+              if error.code == 404:
+                  with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                      output.write("new_release=true\\n")
+                      output.write("already_scheduled=false\\n")
+                  print("No release for this date exists; one may be created.")
+                  raise SystemExit(0)
+              raise SystemExit(f"Could not safely reconcile existing release (HTTP {error.code}).")
+
+          asset_names = {asset.get("name") for asset in release.get("assets", [])}
+          if "buffer_receipt.json" in asset_names:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("new_release=false\\n")
+                  output.write("already_scheduled=true\\n")
+              print("A Buffer receipt already exists for this date; skipping duplicate scheduling.")
+              raise SystemExit(0)
+
+          raise SystemExit(
+              "This dated release already exists without buffer_receipt.json. "
+              "The previous Buffer outcome may be uncertain; reconcile Buffer manually before retrying."
+          )
+          PY
+
+      - name: Publish immutable release assets for Buffer's direct download
+        if: steps.publish-preflight.outputs.ready == 'true' && steps.release-idempotency.outputs.new_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           OUTPUT_DIR: ${{ runner.temp }}/aiscalper-short-output
@@ -216,14 +264,14 @@ jobs:
             --notes 'Original AISCALPER paper-trading journal Short. Verified paper account only; not investment advice.'
 
       - name: Schedule the validated Short for 09:00 IST
-        if: steps.publish-preflight.outputs.ready == 'true'
+        if: steps.publish-preflight.outputs.ready == 'true' && steps.release-idempotency.outputs.new_release == 'true'
         env:
           OUTPUT_DIR: ${{ runner.temp }}/aiscalper-short-output
         run: |
           python scripts/aiscalper_short.py --output "$OUTPUT_DIR" --publish-only
 
       - name: Attach verified Buffer scheduling receipt to release
-        if: steps.publish-preflight.outputs.ready == 'true'
+        if: steps.publish-preflight.outputs.ready == 'true' && steps.release-idempotency.outputs.new_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           OUTPUT_DIR: ${{ runner.temp }}/aiscalper-short-output
