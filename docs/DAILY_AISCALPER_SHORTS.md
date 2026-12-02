@@ -12,7 +12,7 @@ Each Short is a self-contained, original story based on that day's verified AISC
 2. Catalyst: the exact headline, publication time, impact score, independent publisher checks and primary-source reference.
 3. Decision logic: long/short thesis and actual technical confirmation values recorded at entry (quote spread, VWAP relationship, volume expansion and dollar liquidity).
 4. Execution: actual filled entry, and actual exit if closed. An open position is labelled open.
-5. Result: realised gross P/L for closed trades; broker mark-to-market unrealised P/L for open trades; daily journal totals.
+5. Result: realised gross P/L for closed trades; broker mark-to-market unrealised P/L for open trades; latest-session journal totals.
 6. Account snapshot: remaining paper cash and paper account equity, timestamped and labelled separately.
 7. Disclosure: paper trading only; educational journal, not a recommendation.
 
@@ -32,7 +32,7 @@ Account cash/equity are account-level values; the AISCALPER P/L figures are bot-
 
 ## Voice and visuals
 
-- Free, CPU-capable Kokoro ONNX 1.0 voice pipeline. A first-run audition produces two identical-script samples (`af_heart`, `af_bella` and `am_michael`); publishing remains blocked until one is listened to and approved. The maintained Kokoro voice index lists `af_heart` grade A, `af_bella` grade A− and `am_michael` grade C+; subjective listening decides the final choice. Default is `af_bella` unless the repository variable selects another auditioned voice.
+- Free, CPU-capable Kokoro ONNX 1.0 voice pipeline. A first-run audition produces three identical-script samples (`af_heart`, `af_bella` and `am_michael`); publishing remains blocked until one is listened to and approved. The maintained Kokoro voice index lists `af_heart` grade A, `af_bella` grade A− and `am_michael` grade C+; subjective listening decides the final choice. Default is `af_bella` unless the repository variable selects another auditioned voice.
 - Runtime pinned to `kokoro-onnx==0.6.1`; model files pinned to the published Kokoro ONNX v1.0 release. Track model/runtime licences and exact hashes in the release manifest.
 - Do not use paid speech APIs, unofficial public TTS endpoints, voice cloning or unlicensed music.
 - Generate original animated market diagrams, typography, trade-decision flow and P/L/account graphics from the journal data. No generic slide deck, copied scripts, stolen footage or fabricated chart history.
@@ -76,14 +76,15 @@ In `artclass11/ASET-MEDIA`:
 - `BUFFER_API_KEY` — Buffer API token that can schedule posts to the connected Aset YouTube channel.
 - `AISCALPER_DISPATCH_ENCRYPTION_KEY` — the same Fernet key as the AISCALPER repository secret.
 - `AISCALPER_SHORT_VOICE_APPROVED` — set to `true` only after listening to the audition and approving one voice.
+- `AISCALPER_SHORT_CREATIVE_APPROVED` — set to `true` only after reviewing the first real-data rendered Short and approving its visual/narrative quality.
 
-Set the repository variable `AISCALPER_SHORT_VOICE` to `af_heart`, `af_bella` or `am_michael` to choose the approved voice; the default is `am_michael`.
+Set the repository variable `AISCALPER_SHORT_VOICE` to `af_heart`, `af_bella` or `am_michael` to choose the approved voice; the default is `af_bella`.
 
 Do not put secret values in files, workflow output, logs, repository variables or issue comments. Missing credentials cause a HOLD; no alternate publisher is used.
 
 ## First-run voice approval
 
-After this workflow is merged into the ASET-MEDIA default branch, open GitHub Actions and manually run **AISCALPER Daily English Journal Short**. The `workflow_dispatch` path only creates an audition artifact and never publishes. Download `aiscalper-english-voice-audition`, listen to all three WAVs, choose one, set `AISCALPER_SHORT_VOICE` to that voice and add `AISCALPER_SHORT_VOICE_APPROVED=true` as a repository secret. Then configure the two repository secrets above. The daily event will render a preview regardless; it only creates a public release and Buffer schedule after the voice approval and media/data gates pass.
+After this workflow is merged into the ASET-MEDIA default branch, open GitHub Actions and manually run **AISCALPER Daily English Journal Short**. The `workflow_dispatch` path only creates an audition artifact and never publishes. Download `aiscalper-english-voice-audition`, listen to all three WAVs, choose one, set `AISCALPER_SHORT_VOICE` to that voice and add `AISCALPER_SHORT_VOICE_APPROVED=true` as a repository secret. Configure the dispatch and Buffer secrets in both repositories. The first real-data daily render is preview-only while `AISCALPER_SHORT_CREATIVE_APPROVED` is unset. Download and review that Short artifact; only after approving its original visuals, narration, captions and data presentation should you set the creative-approval secret. Automatic 09:00 scheduling starts on the next daily run. The first preview itself is not retroactively scheduled.
 
 ## Source references
 
