@@ -176,7 +176,8 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
     account = brief["paper_account"]
     cash = float(account["cash_remaining_usd"])
     equity = float(account["equity_usd"])
-    realized = float(journal.get("realized_pnl_gross_usd_today") or 0)
+    realized = float(journal.get("realized_pnl_gross_usd_latest_session") or 0)
+    pnl_session_date = journal.get("pnl_session_date_new_york")
     unrealized = float(journal.get("open_unrealized_pnl_usd_now") or 0)
     combined = float(journal.get("realized_plus_open_unrealized_pnl_usd") or 0)
     scenes: list[dict[str, Any]] = []
@@ -360,14 +361,29 @@ def build_story(brief: dict[str, Any]) -> list[dict[str, Any]]:
 
     scenes.append({
         "kind": "journal",
-        "title": "TODAY'S JOURNAL P/L",
+        "title": (
+            "LATEST SESSION P/L"
+            if pnl_session_date else "NO RECENT CLOSED SESSION"
+        ),
         "body": f"Realised {signed_money(realized)}  •  Open unrealised {signed_money(unrealized)}",
         "metric": signed_money(combined),
-        "footer": "COMBINED JOURNAL VIEW • GROSS / PRE-FEES",
+        "footer": (
+            f"US SESSION {pnl_session_date} • GROSS / PRE-FEES"
+            if pnl_session_date else "NO CLOSED TRADE IN THE LAST SEVEN DAYS"
+        ),
         "realized": realized,
         "unrealized": unrealized,
         "combined": combined,
-        "speech": f"Across the AISCALPER journal, realised gross profit and loss today was {spell_money(realized, signed=True)}. Current open positions show {spell_money(unrealized, signed=True)} unrealised. Combined, that is {spell_money(combined, signed=True)}, before fees.",
+        "speech": (
+            f"For the latest recorded U S trading session, {pnl_session_date}, "
+            f"realised AISCALPER gross profit and loss was {spell_money(realized, signed=True)}. "
+            f"Current open positions show {spell_money(unrealized, signed=True)} unrealised. "
+            f"Combined, that is {spell_money(combined, signed=True)}, before fees."
+            if pnl_session_date else
+            f"No closed AISCALPER trade is recorded in the last seven days. "
+            f"Realised profit and loss for the available window is {spell_money(realized, signed=True)}. "
+            f"Current open positions show {spell_money(unrealized, signed=True)} unrealised."
+        ),
     })
     equity_change = number(account.get("equity_change_since_prior_close_usd"))
     account_speech = (
