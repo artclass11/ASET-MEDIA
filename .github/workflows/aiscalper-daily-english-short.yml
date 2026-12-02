@@ -73,6 +73,7 @@ jobs:
       BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
       AISCALPER_SHORT_VOICE: ${{ vars.AISCALPER_SHORT_VOICE }}
       AISCALPER_SHORT_VOICE_APPROVED: ${{ secrets.AISCALPER_SHORT_VOICE_APPROVED }}
+      AISCALPER_SHORT_CREATIVE_APPROVED: ${{ secrets.AISCALPER_SHORT_CREATIVE_APPROVED }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -167,7 +168,12 @@ jobs:
           set -Eeuo pipefail
           if [[ "${AISCALPER_SHORT_VOICE_APPROVED,,}" != "true" ]]; then
             echo 'ready=false' >> "$GITHUB_OUTPUT"
-            echo '::notice::Voice approval is not set. Preview was rendered but not released or scheduled.'
+            echo '::notice::Voice audition approval is not set. Preview was rendered but not released or scheduled.'
+            exit 0
+          fi
+          if [[ "${AISCALPER_SHORT_CREATIVE_APPROVED,,}" != "true" ]]; then
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::First-render creative review is not approved. Preview was rendered but not released or scheduled.'
             exit 0
           fi
           if [[ -z "$BUFFER_API_KEY" ]]; then
