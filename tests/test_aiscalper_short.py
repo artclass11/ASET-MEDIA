@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from scripts.aiscalper_short import HoldError, build_story, caption_chunks, validate_brief
+from scripts.aiscalper_short import HoldError, build_story, caption_chunks, parse_audio_stats, validate_brief
 
 
 def make_brief(trades=None):
@@ -144,3 +144,26 @@ def test_research_candidate_is_clearly_not_a_trade_and_sources_are_preserved():
     assert "not a trade signal" in candidate["speech"]
     assert any("no new paper fill" in scene["speech"] for scene in scenes)
     assert sum(len(scene["speech"].split()) for scene in scenes) <= 220
+
+
+
+def test_caption_chunks_preserve_actual_newlines_and_all_words():
+    source = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen"
+    chunks = caption_chunks(source, width=18, max_lines=2)
+    assert len(chunks) >= 2
+    assert all(len(chunk.splitlines()) <= 2 for chunk in chunks)
+    assert all(all(len(line) <= 18 for line in chunk.splitlines()) for chunk in chunks)
+    assert " ".join(" ".join(chunk.splitlines()) for chunk in chunks) == source
+
+
+def test_audio_qa_parses_ffmpeg_loudness_and_silence_metrics():
+    log = """[Parsed_volumedetect_0] mean_volume: -18.4 dB
+[Parsed_volumedetect_0] max_volume: -1.2 dB
+[silencedetect] silence_duration: 0.21
+[silencedetect] silence_duration: 0.55"""
+    assert parse_audio_stats(log) == (-18.4, -1.2, 0.55)
+
+
+def test_audio_qa_fails_closed_when_loudness_metrics_are_missing():
+    with pytest.raises(HoldError):
+        parse_audio_stats("FFmpeg completed but volume metrics were missing")
