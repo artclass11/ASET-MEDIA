@@ -660,7 +660,7 @@ def caption_chunks(text: str, width: int = 36, max_lines: int = 2) -> list[str]:
     if current:
         lines.append(current)
     if lines:
-        chunks.append("\\n".join(lines[:max_lines]))
+        chunks.append("\n".join(lines[:max_lines]))
     return chunks or [text[:width]]
 
 
