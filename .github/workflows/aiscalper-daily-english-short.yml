@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   voice-audition:
-    name: Generate the two English voice samples (no publishing)
+    name: Generate three English voice auditions (no publishing)
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -52,7 +52,7 @@ jobs:
           curl --fail --location --retry 4 --retry-all-errors --output .cache/kokoro/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx
           curl --fail --location --retry 4 --retry-all-errors --output .cache/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin
 
-      - name: Generate male and female English previews
+      - name: Generate three English voice previews
         run: |
           python scripts/voice_audition.py --model .cache/kokoro/kokoro-v1.0.onnx --voices .cache/kokoro/voices-v1.0.bin --output voice-audition
 
