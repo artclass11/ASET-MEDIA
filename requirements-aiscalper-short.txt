@@ -1,0 +1,9 @@
+# CPU-only, open-source narration and renderer dependencies
+kokoro-onnx==0.6.1
+numpy==2.0.2
+soundfile==0.13.1
+num2words==0.5.14
+Pillow==11.3.0
+requests==2.32.5
+cryptography>=42.0,<47.0
+pytest==8.4.2
