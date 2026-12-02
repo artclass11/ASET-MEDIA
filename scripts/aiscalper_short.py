@@ -647,40 +647,69 @@ def render_media(brief: dict[str, Any], out_dir: Path, model_path: Path, voices_
     if len(scenes) < 7:
         raise HoldError("Story is too short to create a complete Short.")
     model = Kokoro(str(model_path), str(voices_path))
+    # Keep neighbouring scene narration together so Kokoro can use a natural
+    # context window instead of repeatedly synthesising very short fragments.
+    narration_groups: list[list[dict[str, Any]]] = []
+    active_group: list[dict[str, Any]] = []
+    active_words = 0
+    for scene in scenes:
+        scene_words = max(1, len(scene["speech"].split()))
+        if active_group and active_words >= 75 and active_words + scene_words > 125:
+            narration_groups.append(active_group)
+            active_group = []
+            active_words = 0
+        active_group.append(scene)
+        active_words += scene_words
+    if active_group:
+        if narration_groups and active_words < 65:
+            previous_words = sum(len(row["speech"].split()) for row in narration_groups[-1])
+            if previous_words + active_words <= 175:
+                narration_groups[-1].extend(active_group)
+            else:
+                narration_groups.append(active_group)
+        else:
+            narration_groups.append(active_group)
+
     narration: list[np.ndarray] = []
     scene_durations: list[float] = []
     sample_rate: int | None = None
-    for scene in scenes:
-        samples, rate = model.create(scene["speech"], voice=VOICE, speed=1.0, lang="en-us")
+    group_durations: list[float] = []
+    for group in narration_groups:
+        passage = " ".join(scene["speech"].strip() for scene in group)
+        samples, rate = model.create(passage, voice=VOICE, speed=1.0, lang="en-us")
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
         if audio.size == 0:
-            raise HoldError("Kokoro produced an empty narration segment.")
+            raise HoldError("Kokoro produced an empty narration passage.")
         if sample_rate is None:
             sample_rate = int(rate)
         if int(rate) != sample_rate:
             raise HoldError("TTS returned inconsistent sample rates.")
         narration.append(audio)
-        scene_durations.append(len(audio) / float(rate) + 0.22)
+        group_durations.append(len(audio) / float(rate))
 
     assert sample_rate is not None
     silence = np.zeros(int(sample_rate * 0.22), dtype=np.float32)
     chunks: list[np.ndarray] = []
     cues: list[tuple[float, float, str]] = []
     cursor = 0.0
-    for scene, audio, duration in zip(scenes, narration, scene_durations):
-        start = cursor
-        spoken_duration = len(audio) / float(sample_rate)
-        caption_parts = caption_chunks(scene["speech"])
-        word_weights = [max(1, len(part.replace("\\n", " ").split())) for part in caption_parts]
-        total_words = sum(word_weights)
-        part_start = start
-        for part, weight in zip(caption_parts, word_weights):
-            part_end = part_start + spoken_duration * (weight / total_words)
-            cues.append((part_start, part_end, part))
-            part_start = part_end
+    for group, audio, group_duration in zip(narration_groups, narration, group_durations):
+        scene_weights = [max(1, len(scene["speech"].split())) for scene in group]
+        total_words = sum(scene_weights)
+        for scene, weight in zip(group, scene_weights):
+            scene_duration = group_duration * (weight / total_words)
+            caption_parts = caption_chunks(scene["speech"])
+            part_weights = [max(1, len(part.replace("\\n", " ").split())) for part in caption_parts]
+            total_caption_words = sum(part_weights)
+            part_start = cursor
+            for part, part_weight in zip(caption_parts, part_weights):
+                part_end = part_start + scene_duration * (part_weight / total_caption_words)
+                cues.append((part_start, part_end, part))
+                part_start = part_end
+            scene_durations.append(scene_duration)
+            cursor += scene_duration
         chunks.append(audio)
         chunks.append(silence)
-        cursor += duration
+        cursor += 0.22
     audio_path = out_dir / "narration.wav"
     sf.write(audio_path, np.concatenate(chunks), sample_rate, subtype="PCM_16")
 
@@ -722,7 +751,7 @@ def render_media(brief: dict[str, Any], out_dir: Path, model_path: Path, voices_
         ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
         "-i", str(silent_video), "-i", str(audio_path),
         "-filter:a", "loudnorm=I=-16:TP=-1.5:LRA=11",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
         "-shortest", "-movflags", "+faststart", str(final_video),
     ])
 
