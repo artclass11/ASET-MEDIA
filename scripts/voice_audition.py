@@ -17,8 +17,9 @@ PREVIEW_TEXT = (
 )
 
 VOICES = {
-    "am_michael": "American English male voice",
-    "af_sarah": "American English female voice",
+    "af_heart": "American English female voice; model index grade A",
+    "af_bella": "American English female voice; model index grade A-",
+    "am_michael": "American English male voice; model index grade C+",
 }
 
 
@@ -45,8 +46,9 @@ def main() -> int:
         "",
         "Both files read the same script at the same normal speed.",
         "",
-        "- `am_michael.wav` — American English male voice.",
-        "- `af_sarah.wav` — American English female voice.",
+        "- `af_heart.wav` — American English female voice; model index grade A.",
+        "- `af_bella.wav` — American English female voice; model index grade A-.",
+        "- `am_michael.wav` — American English male voice; model index grade C+.",
         "",
         "Model: Kokoro 82M, ONNX v1.0. Model weights: Apache-2.0. Runtime: kokoro-onnx 0.6.1, MIT.",
         "Choose the voice by listening for naturalness, pronunciation, pacing and clarity.",
