@@ -32,7 +32,7 @@ Account cash/equity are account-level values; the AISCALPER P/L figures are bot-
 
 ## Voice and visuals
 
-- Free, CPU-capable Kokoro ONNX 1.0 voice pipeline. A first-run audition produces two identical-script samples (`am_michael` and `af_sarah`); publishing remains blocked until one is listened to and approved. Default is `am_michael` unless the repository variable selects `af_sarah`.
+- Free, CPU-capable Kokoro ONNX 1.0 voice pipeline. A first-run audition produces two identical-script samples (`af_heart`, `af_bella` and `am_michael`); publishing remains blocked until one is listened to and approved. The maintained Kokoro voice index lists `af_heart` grade A, `af_bella` grade A− and `am_michael` grade C+; subjective listening decides the final choice. Default is `af_bella` unless the repository variable selects another auditioned voice.
 - Runtime pinned to `kokoro-onnx==0.6.1`; model files pinned to the published Kokoro ONNX v1.0 release. Track model/runtime licences and exact hashes in the release manifest.
 - Do not use paid speech APIs, unofficial public TTS endpoints, voice cloning or unlicensed music.
 - Generate original animated market diagrams, typography, trade-decision flow and P/L/account graphics from the journal data. No generic slide deck, copied scripts, stolen footage or fabricated chart history.
@@ -77,13 +77,13 @@ In `artclass11/ASET-MEDIA`:
 - `AISCALPER_DISPATCH_ENCRYPTION_KEY` — the same Fernet key as the AISCALPER repository secret.
 - `AISCALPER_SHORT_VOICE_APPROVED` — set to `true` only after listening to the audition and approving one voice.
 
-Set the repository variable `AISCALPER_SHORT_VOICE` to `am_michael` or `af_sarah` to choose the approved voice; the default is `am_michael`.
+Set the repository variable `AISCALPER_SHORT_VOICE` to `af_heart`, `af_bella` or `am_michael` to choose the approved voice; the default is `am_michael`.
 
 Do not put secret values in files, workflow output, logs, repository variables or issue comments. Missing credentials cause a HOLD; no alternate publisher is used.
 
 ## First-run voice approval
 
-After this workflow is merged into the ASET-MEDIA default branch, open GitHub Actions and manually run **AISCALPER Daily English Journal Short**. The `workflow_dispatch` path only creates an audition artifact and never publishes. Download `aiscalper-english-voice-audition`, listen to both WAVs, choose one, set `AISCALPER_SHORT_VOICE` to that voice and add `AISCALPER_SHORT_VOICE_APPROVED=true` as a repository secret. Then configure the two repository secrets above. The daily event will render a preview regardless; it only creates a public release and Buffer schedule after the voice approval and media/data gates pass.
+After this workflow is merged into the ASET-MEDIA default branch, open GitHub Actions and manually run **AISCALPER Daily English Journal Short**. The `workflow_dispatch` path only creates an audition artifact and never publishes. Download `aiscalper-english-voice-audition`, listen to all three WAVs, choose one, set `AISCALPER_SHORT_VOICE` to that voice and add `AISCALPER_SHORT_VOICE_APPROVED=true` as a repository secret. Then configure the two repository secrets above. The daily event will render a preview regardless; it only creates a public release and Buffer schedule after the voice approval and media/data gates pass.
 
 ## Source references
 
