@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 IST = ZoneInfo("Asia/Kolkata")
 WIDTH, HEIGHT, FPS = 1080, 1920, 30
-VOICE = "am_michael"
+VOICE = os.getenv("AISCALPER_SHORT_VOICE", "am_michael").strip() or "am_michael"
 VOICE_MODEL = "Kokoro ONNX v1.0 (82M)"
 CHANNEL_ID = "6af01ffc62b70b94b0baef5e"
 BUFFER_API_URL = "https://api.buffer.com"
